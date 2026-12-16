@@ -13,7 +13,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 
-/** Premium custom-drawn keyboard v2.
+/** Premium custom-drawn keyboard v3.
  *  Fixes vs v1: keys are re-laid-out whenever rows change (shift/language/
  *  symbols/emoji actually switch), keys commit on touch-down (fast),
  *  multi-touch typing works, toolbar + suggestion strip on top. */
@@ -35,6 +35,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var topLabel: String = "زیارمل کیبورډ"
         set(value) { field = value; invalidate() }
+    /** Language label in the centre pill (پښتو / دري / Eng); tap switches. */
+    var langLabel: String = "پښتو"
+        set(value) { field = value; invalidate() }
+    /** When on, a suggestion strip sits under the toolbar. */
+    var suggestionsEnabled: Boolean = true
+        set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var suggestions: List<String> = emptyList()
         set(value) { field = value; invalidate() }
     var keyHeightDp: Float = 56f
@@ -60,7 +66,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var longPressRunnable: Runnable? = null
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
-    private val topH get() = dp(48f)
+    private val toolbarH get() = dp(48f)
+    private val stripH get() = if (suggestionsEnabled) dp(44f) else 0f
+    private val topH get() = toolbarH + stripH
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
@@ -94,14 +102,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
         dirty = true
     }
 
-    // Toolbar buttons: clipboard, theme, font, settings
+    // Toolbar like the reference: 😀 emoji | 👕 theme | [پښتو/دري/Eng] | 📋 clipboard | ⚙ settings
     private data class ToolBtn(val id: String, val label: String, val rect: RectF)
     private fun toolButtons(): List<ToolBtn> {
         val size = dp(40f); val gap = dp(6f); val y = dp(4f)
-        val ids = listOf("clipboard" to "📋", "theme" to "🎨")
-        val right = listOf("font" to "Aa", "settings" to "⚙")
+        val left = listOf("emoji" to "😀", "theme" to "👕")
+        val right = listOf("clipboard" to "📋", "settings" to "⚙")
         val out = ArrayList<ToolBtn>()
-        ids.forEachIndexed { i, (id, label) ->
+        left.forEachIndexed { i, (id, label) ->
             val x = dp(6f) + i * (size + gap)
             out.add(ToolBtn(id, label, RectF(x, y, x + size, y + size)))
         }
@@ -112,13 +120,21 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return out
     }
 
+    /** Centre language pill; tapping it switches Pashto -> Dari -> English. */
+    private fun langPillRect(): RectF {
+        val side = dp(6f) + 2 * (dp(40f) + dp(6f)) + dp(6f)
+        val w = (width - side * 2).coerceAtLeast(dp(70f))
+        val left = (width - w) / 2f
+        return RectF(left, dp(6f), left + w, dp(42f))
+    }
+
     private fun suggestionRects(): List<RectF> {
-        if (suggestions.isEmpty()) return emptyList()
-        val left = dp(6f) + 2 * (dp(40f) + dp(6f)) + dp(4f)
-        val right = width - dp(6f) - 2 * (dp(40f) + dp(6f)) - dp(4f)
+        if (!suggestionsEnabled || suggestions.isEmpty()) return emptyList()
+        val left = dp(6f); val right = width - dp(6f)
         val w = (right - left) / suggestions.size
+        val top = toolbarH + dp(3f); val bottom = toolbarH + stripH - dp(5f)
         return suggestions.indices.map { i ->
-            RectF(left + i * w + dp(3f), dp(6f), left + (i + 1) * w - dp(3f), dp(42f))
+            RectF(left + i * w + dp(3f), top, left + (i + 1) * w - dp(3f), bottom)
         }
     }
 
@@ -132,33 +148,52 @@ class KeyboardView(ctx: Context) : View(ctx) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
 
-        // ---- toolbar ----
+        // ---- toolbar: 😀 👕 [language] 📋 ⚙ ----
         for (btn in toolButtons()) {
             paint.color = theme.specialBg
             canvas.drawRoundRect(btn.rect, dp(12f), dp(12f), paint)
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.color = theme.specialText
-            textPaint.textSize = dp(17f)
+            textPaint.textSize = dp(19f)
             val ty = btn.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(btn.label, btn.rect.centerX(), ty, textPaint)
         }
-        if (suggestions.isEmpty()) {
-            textPaint.typeface = typeface
-            textPaint.color = theme.accent
-            textPaint.textSize = dp(16f)
-            textPaint.isFakeBoldText = true
-            canvas.drawText("✦ $topLabel ✦", width / 2f, dp(31f), textPaint)
-            textPaint.isFakeBoldText = false
-        } else {
-            val rects = suggestionRects()
-            rects.forEachIndexed { i, rect ->
-                paint.color = theme.keyBg
-                canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+        // centre language pill
+        val pill = langPillRect()
+        paint.shader = LinearGradient(
+            0f, pill.top, 0f, pill.bottom,
+            lighten(theme.accent, 1.1f), darken(theme.accent, 0.85f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(pill, dp(18f), dp(18f), paint)
+        paint.shader = null
+        textPaint.typeface = typeface
+        textPaint.color = Color.WHITE
+        textPaint.textSize = dp(18f)
+        textPaint.isFakeBoldText = true
+        val pillTy = pill.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(langLabel, pill.centerX(), pillTy, textPaint)
+        textPaint.isFakeBoldText = false
+
+        // ---- suggestion strip (کلمات) ----
+        if (suggestionsEnabled) {
+            if (suggestions.isEmpty()) {
                 textPaint.typeface = typeface
-                textPaint.color = theme.keyText
-                textPaint.textSize = dp(17f)
-                val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(suggestions[i], rect.centerX(), ty, textPaint)
+                textPaint.color = theme.accent
+                textPaint.textSize = dp(15f)
+                textPaint.isFakeBoldText = true
+                canvas.drawText("✦ $topLabel ✦", width / 2f, toolbarH + dp(28f), textPaint)
+                textPaint.isFakeBoldText = false
+            } else {
+                val rects = suggestionRects()
+                rects.forEachIndexed { i, rect ->
+                    paint.color = theme.keyBg
+                    canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                    textPaint.typeface = typeface
+                    textPaint.color = theme.keyText
+                    textPaint.textSize = dp(17f)
+                    val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(suggestions[i], rect.centerX(), ty, textPaint)
+                }
             }
         }
 
@@ -310,13 +345,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun pressDown(pointerId: Int, x: Float, y: Float) {
         // toolbar / suggestions first
         if (y < topH) {
-            toolButtons().firstOrNull { it.rect.contains(x, y) }?.let {
-                listener?.onTool(it.id); return
-            }
-            val rects = suggestionRects()
-            val idx = rects.indexOfFirst { it.contains(x, y) }
-            if (idx >= 0 && idx < suggestions.size) {
-                listener?.onSuggestion(suggestions[idx]); return
+            if (y < toolbarH) {
+                toolButtons().firstOrNull { it.rect.contains(x, y) }?.let {
+                    listener?.onTool(it.id); return
+                }
+                if (langPillRect().contains(x, y)) {
+                    listener?.onTool("lang"); return
+                }
+            } else {
+                val rects = suggestionRects()
+                val idx = rects.indexOfFirst { it.contains(x, y) }
+                if (idx >= 0 && idx < suggestions.size) {
+                    listener?.onSuggestion(suggestions[idx]); return
+                }
             }
             return
         }

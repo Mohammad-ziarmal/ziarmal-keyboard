@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard v2.
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v3.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
@@ -86,7 +86,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             0 -> 4f; 2 -> 26f; else -> 12f
         }
         view.shiftState = shiftState
-        view.topLabel = "زیارمل کیبورډ • " + Layouts.langNames[lang]
+        view.topLabel = "زیارمل کیبورډ"
+        view.langLabel = Layouts.langShort[lang]
+        view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
         val numbers = Prefs.bool(this, "number_row", true)
         view.rows = when (mode) {
             1 -> Layouts.symbols(symbolPage)
@@ -172,6 +174,17 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 Prefs.setFont(this, next)
                 refresh()
             }
+            "emoji" -> {
+                mode = if (mode == 2) 0 else 2
+                refresh()
+            }
+            "lang" -> {
+                lang = (lang + 1) % 3
+                Prefs.setLang(this, lang)
+                shiftState = 0
+                mode = 0
+                refresh()
+            }
             "settings" -> {
                 try {
                     val intent = Intent(this, MainActivity::class.java)
@@ -253,6 +266,16 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             KeyType.EMOJI -> { mode = 2; refresh() }
             KeyType.EMOJI_NEXT -> {
                 emojiPage = (emojiPage + 1) % Layouts.emojiPageCount
+                refresh()
+            }
+            KeyType.FONT -> {
+                val next = (Prefs.font(this) + 1) % Fonts.all.size
+                Prefs.setFont(this, next)
+                refresh()
+            }
+            KeyType.WORDS -> {
+                // «کلمات» key: turn word suggestions on/off.
+                Prefs.setBool(this, "suggestions", !Prefs.bool(this, "suggestions", true))
                 refresh()
             }
             KeyType.NONE -> { /* empty clipboard message */ }

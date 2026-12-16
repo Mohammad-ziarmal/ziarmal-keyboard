@@ -165,17 +165,21 @@ class MainActivity : Activity() {
         var previewLang = Prefs.lang(this)
         var previewShift = 0
         var previewMode = 0
+        var previewSymbolPage = 0
+        var previewEmojiPage = 0
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
             preview.typeface = Fonts.load(this, Prefs.font(this))
             preview.keyHeightDp = when (Prefs.int(this, "key_height", 1)) { 0 -> 50f; 2 -> 64f; else -> 56f }
             preview.cornerDp = when (Prefs.int(this, "key_shape", 1)) { 0 -> 4f; 2 -> 26f; else -> 12f }
             preview.shiftState = previewShift
-            preview.topLabel = "زیارمل کیبورډ • " + Layouts.langNames[previewLang]
+            preview.topLabel = "زیارمل کیبورډ"
+            preview.langLabel = Layouts.langShort[previewLang]
+            preview.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
             val numbers = Prefs.bool(this, "number_row", true)
             preview.rows = when (previewMode) {
-                1 -> Layouts.symbols(0)
-                2 -> Layouts.emoji(0)
+                1 -> Layouts.symbols(previewSymbolPage)
+                2 -> Layouts.emoji(previewEmojiPage)
                 3 -> Layouts.clipboard(Prefs.clips(this))
                 else -> when (previewLang) {
                     0 -> Layouts.pashto(previewShift > 0, numbers)
@@ -196,16 +200,38 @@ class MainActivity : Activity() {
                     KeyType.ENTER -> test.append("\n")
                     KeyType.BACKSPACE -> {
                         val t = test.text.toString()
-                        if (t.isNotEmpty()) test.setText(t.dropLast(1))
+                        if (t.isNotEmpty()) {
+                            val cut = t.offsetByCodePoints(t.length, -1)
+                            test.setText(t.substring(0, cut))
+                        }
                         test.setSelection(test.text.length)
                     }
                     KeyType.SHIFT -> { previewShift = if (previewShift == 0) 1 else 0; refreshPreview() }
                     KeyType.LANG -> { previewLang = (previewLang + 1) % 3; previewMode = 0; refreshPreview() }
-                    KeyType.SYMBOLS -> { previewMode = 1; refreshPreview() }
-                    KeyType.SYMBOLS_NEXT -> { previewMode = 1; refreshPreview() }
+                    KeyType.SYMBOLS -> { previewMode = 1; previewSymbolPage = 0; refreshPreview() }
+                    KeyType.SYMBOLS_NEXT -> {
+                        previewMode = 1
+                        previewSymbolPage = (previewSymbolPage + 1) % 2
+                        refreshPreview()
+                    }
                     KeyType.LETTERS -> { previewMode = 0; refreshPreview() }
                     KeyType.EMOJI -> { previewMode = 2; refreshPreview() }
-                    KeyType.EMOJI_NEXT -> { previewMode = 2; refreshPreview() }
+                    KeyType.EMOJI_NEXT -> {
+                        previewMode = 2
+                        previewEmojiPage = (previewEmojiPage + 1) % Layouts.emojiPageCount
+                        refreshPreview()
+                    }
+                    KeyType.FONT -> {
+                        Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
+                        refreshPreview()
+                    }
+                    KeyType.WORDS -> {
+                        Prefs.setBool(
+                            this@MainActivity, "suggestions",
+                            !Prefs.bool(this@MainActivity, "suggestions", true)
+                        )
+                        refreshPreview()
+                    }
                     KeyType.CLEAR_CLIP -> { Prefs.clearClips(this@MainActivity); refreshPreview() }
                     KeyType.NONE -> {}
                 }
@@ -229,6 +255,13 @@ class MainActivity : Activity() {
                     }
                     "font" -> {
                         Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
+                        refreshPreview()
+                    }
+                    "emoji" -> { previewMode = if (previewMode == 2) 0 else 2; refreshPreview() }
+                    "lang" -> {
+                        previewLang = (previewLang + 1) % 3
+                        Prefs.setLang(this@MainActivity, previewLang)
+                        previewMode = 0
                         refreshPreview()
                     }
                     "settings" -> Toast.makeText(this@MainActivity, "همدلته یې، لاندي سیټینګونه دي", Toast.LENGTH_SHORT).show()
@@ -368,7 +401,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 2.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 3.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {
