@@ -13,7 +13,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 
-/** Premium custom-drawn keyboard v3.
+/** Premium custom-drawn keyboard v4.
  *  Fixes vs v1: keys are re-laid-out whenever rows change (shift/language/
  *  symbols/emoji actually switch), keys commit on touch-down (fast),
  *  multi-touch typing works, toolbar + suggestion strip on top. */
@@ -230,10 +230,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     dp(2f), dp(2f), paint
                 )
             }
-            // long-press hint dot
+            // Small alternate letter in the key corner (like the reference
+            // screenshot): long-press the key to type it.
             if (p.key.longPress.isNotEmpty()) {
-                paint.color = theme.accent
-                canvas.drawCircle(r.right - dp(7f), r.top + dp(7f), dp(2.2f), paint)
+                textPaint.typeface = typeface
+                textPaint.color = theme.accent
+                textPaint.textSize = dp(11f)
+                textPaint.textAlign = Paint.Align.LEFT
+                canvas.drawText(p.key.longPress[0], r.left + dp(6f), r.top + dp(15f), textPaint)
+                textPaint.textAlign = Paint.Align.CENTER
             }
             textPaint.typeface = typeface
             textPaint.color =
@@ -242,7 +247,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val label = if (p.key.type == KeyType.SHIFT && shiftState == 2) "⇪" else p.key.label
             textPaint.textSize = when {
                 p.key.type == KeyType.POINT_DESIGN && label.length > 14 -> dp(13f)
-                p.key.type == KeyType.STYLE -> dp(16f)
+                p.key.type == KeyType.STYLE -> if (label.length > 22) dp(14f) else dp(16f)
                 p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE -> dp(15f)
                 p.key.type == KeyType.SPACE -> dp(14f)
                 label.length > 2 -> dp(16f)

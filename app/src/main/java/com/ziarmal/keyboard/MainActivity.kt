@@ -135,7 +135,8 @@ class MainActivity : Activity() {
         feat.addView(body("⌨ مکمل پښتو او دري توري — ټول توري په کیبورډ کي"))
         feat.addView(body("✦ پواینټونه — ډیزاین وټاکه، لیکنه په هغه ډیزاین کي کېږي"))
         feat.addView(body("▲ شکلونه او حرکتونه ( ً ٌ ٍ َ ُ ِ ّ ْ )"))
-        feat.addView(body("🎨 ۳۰ ډیزاینونه • Aa ۱۰۳ فونټونه • سټایلونه"))
+        feat.addView(body("🎨 ۳۰ ډیزاینونه • Aa ۱۰۳ فونټونه"))
+        feat.addView(body("font سټایلونه — فونټ وټاکه، لیکنه په هماغه ډیزاین کېږي"))
         feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
         feat.addView(body("🔒 انټرنیټ نه کاروي — لیکنه دي ستا په موبایل کي پاته کېږي", c("#A7F3D0")))
         root.addView(feat)
@@ -181,23 +182,29 @@ class MainActivity : Activity() {
         var previewPanelTab = 0
         var previewPointPage = 0
         var previewActivePoint = -1
-        var previewFancy = 0
+        var previewFancy = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
+        var previewStylePage = 0
+        var previewStyleCounter = 0
+        var previewLastLen = 0
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
             preview.typeface = Fonts.load(this, Prefs.font(this))
             preview.keyHeightDp = when (Prefs.int(this, "key_height", 1)) { 0 -> 50f; 2 -> 64f; else -> 56f }
             preview.cornerDp = when (Prefs.int(this, "key_shape", 1)) { 0 -> 4f; 2 -> 26f; else -> 12f }
             preview.shiftState = previewShift
-            preview.topLabel = if (previewActivePoint >= 0)
-                "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه" else "زیارمل کیبورډ"
+            preview.topLabel = when {
+                previewActivePoint >= 0 -> "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
+                previewFancy > 0 -> "font: ${TextStyles.styles[previewFancy].name} — لیکنه په همدې ډیزاین کېږي"
+                else -> "زیارمل کیبورډ"
+            }
             preview.langLabel = Layouts.langShort[previewLang]
             preview.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
-            val numbers = Prefs.bool(this, "number_row", true)
+            val numbers = Prefs.bool(this, "number_row_v4", false)
             preview.rows = when (previewMode) {
                 1 -> Layouts.symbols(previewSymbolPage)
                 2 -> Layouts.emoji(previewEmojiPage)
                 3 -> Layouts.clipboard(Prefs.clips(this))
-                4 -> Layouts.panel(previewPanelTab, previewPointPage, previewActivePoint, previewFancy)
+                4 -> Layouts.panel(previewPanelTab, previewPointPage, previewActivePoint, previewFancy, previewStylePage)
                 else -> when (previewLang) {
                     0 -> Layouts.pashto(previewShift > 0, numbers)
                     1 -> Layouts.dari(previewShift > 0, numbers)
@@ -209,11 +216,16 @@ class MainActivity : Activity() {
             override fun onKey(key: Key, text: String) {
                 when (key.type) {
                     KeyType.CHAR, KeyType.CLIP -> {
-                        test.append(if (key.type == KeyType.CHAR) Fancy.transform(previewFancy, text) else text)
+                        if (key.type == KeyType.CHAR) {
+                            val styled = TextStyles.transform(previewFancy, text, previewStyleCounter)
+                            test.append(styled)
+                            previewLastLen = styled.length
+                            previewStyleCounter += text.count { it.isLetterOrDigit() }
+                        } else test.append(text)
                         if (previewShift == 1) { previewShift = 0; refreshPreview() }
                         if (key.type == KeyType.CLIP) { previewMode = 0; refreshPreview() }
                     }
-                    KeyType.SPACE -> test.append(" ")
+                    KeyType.SPACE -> { previewStyleCounter = 0; test.append(" ") }
                     KeyType.ENTER -> test.append(
                         if (previewActivePoint >= 0)
                             "\n" + Layouts.pointDesigns[previewActivePoint].side else "\n"
@@ -221,8 +233,9 @@ class MainActivity : Activity() {
                     KeyType.BACKSPACE -> {
                         val t = test.text.toString()
                         if (t.isNotEmpty()) {
-                            val cut = t.offsetByCodePoints(t.length, -1)
-                            test.setText(t.substring(0, cut))
+                            val len = TextStyles.lastClusterLength(t).coerceAtLeast(1)
+                            test.setText(t.dropLast(len.coerceAtMost(t.length)))
+                            if (previewStyleCounter > 0) previewStyleCounter--
                         }
                         test.setSelection(test.text.length)
                     }
@@ -242,7 +255,8 @@ class MainActivity : Activity() {
                         refreshPreview()
                     }
                     KeyType.FONT -> {
-                        Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
+                        previewPanelTab = 3
+                        previewMode = 4
                         refreshPreview()
                     }
                     KeyType.WORDS -> {
@@ -280,7 +294,19 @@ class MainActivity : Activity() {
                         previewMode = 0
                         refreshPreview()
                     }
-                    KeyType.STYLE -> { previewFancy = text.toIntOrNull() ?: 0; previewMode = 0; refreshPreview() }
+                    KeyType.STYLE -> {
+                        previewFancy = (text.toIntOrNull() ?: 0).coerceIn(0, TextStyles.count - 1)
+                        Prefs.setInt(this@MainActivity, "text_style", previewFancy)
+                        previewStyleCounter = 0
+                        previewMode = 0
+                        refreshPreview()
+                    }
+                    KeyType.STYLE_PAGE -> {
+                        val pages = (TextStyles.count + 5) / 6
+                        previewStylePage = (previewStylePage + (text.toIntOrNull() ?: 0))
+                            .coerceIn(0, pages - 1)
+                        refreshPreview()
+                    }
                     KeyType.LANG_SET -> {
                         previewLang = (text.toIntOrNull() ?: 0).coerceIn(0, 2)
                         Prefs.setLang(this@MainActivity, previewLang)
@@ -289,7 +315,10 @@ class MainActivity : Activity() {
                     }
                     KeyType.NONE -> {}
                 }
-                val cur = test.text.toString().takeLastWhile { it.isLetter() }
+                val cur = TextStyles.strip(test.text.toString().takeLastWhile {
+                    it.isLetter() || it == 'ـ' || it == ' ' ||
+                        Character.getType(it) == Character.NON_SPACING_MARK.toInt()
+                })
                 preview.suggestions =
                     if (Prefs.bool(this@MainActivity, "suggestions", true) && previewMode == 0)
                         Dict.suggest(previewLang, cur, Prefs.learned(this@MainActivity))
@@ -297,7 +326,12 @@ class MainActivity : Activity() {
             }
             override fun onReplaceLast(oldLength: Int, text: String) {
                 val t = test.text.toString()
-                test.setText(t.dropLast(oldLength.coerceAtMost(t.length)) + text)
+                val del = if (previewLastLen > 0) previewLastLen else oldLength
+                val styled = TextStyles.transform(
+                    previewFancy, text, (previewStyleCounter - 1).coerceAtLeast(0)
+                )
+                test.setText(t.dropLast(del.coerceAtMost(t.length)) + styled)
+                previewLastLen = styled.length
                 test.setSelection(test.text.length)
             }
             override fun onTool(tool: String) {
@@ -308,7 +342,8 @@ class MainActivity : Activity() {
                         refreshPreview()
                     }
                     "font" -> {
-                        Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
+                        previewPanelTab = 3
+                        previewMode = if (previewMode == 4) 0 else 4
                         refreshPreview()
                     }
                     "points" -> {
@@ -333,8 +368,15 @@ class MainActivity : Activity() {
             }
             override fun onSuggestion(word: String) {
                 val t = test.text.toString()
-                val cur = t.takeLastWhile { it.isLetter() }
-                test.setText(t.dropLast(cur.length) + word + " ")
+                val cur = t.takeLastWhile {
+                    it.isLetter() || it == 'ـ' || it == ' ' ||
+                        Character.getType(it) == Character.NON_SPACING_MARK.toInt()
+                }
+                test.setText(
+                    t.dropLast(cur.length) +
+                        TextStyles.transform(previewFancy, word, 0) + " "
+                )
+                previewStyleCounter = 0
                 test.setSelection(test.text.length)
                 preview.suggestions = emptyList()
             }
@@ -364,7 +406,7 @@ class MainActivity : Activity() {
         toggleRow("📳 لړزه (وایبریشن)", "vibrate", true)
         toggleRow("💡 د کلمو وړاندیزونه", "suggestions", true)
         toggleRow("📋 کلپ بورډ تاریخچه", "clipboard", true)
-        toggleRow("🔢 د شمېرو کرښه", "number_row", true)
+        toggleRow("🔢 د شمېرو کرښه", "number_row_v4", false)
         fun choiceRow(label: String, key: String, options: List<String>) {
             val btn = bigButton("", "#0369A1", "#0A3A5C") {}
             fun labelText() {
@@ -418,10 +460,38 @@ class MainActivity : Activity() {
             rowLayout?.addView(cell)
         }
 
+        // ---------- Text styles (apply to typed text) ----------
+        val styleCard = card("#0C4A6E", "#082F49")
+        styleCard.addView(title("د لیکني سټایلونه (${TextStyles.count})", 21f, c("#BAE6FD")))
+        styleCard.addView(body("کوم سټایل چي وټاکې، لیکنه به په هماغه ډیزاین سي.\nپه کیبورډ کي هم font تڼۍ همدا ځای خلاصوي."))
+        root.addView(styleCard)
+        val styleColours = listOf(
+            "#0369A1" to "#0A3A5C", "#512A8F" to "#2E1760", "#0F766E" to "#0B3B38",
+            "#7E1B42" to "#47102A", "#9A3412" to "#5F2109", "#175C46" to "#0C2E23"
+        )
+        TextStyles.styles.forEachIndexed { index, st ->
+            val (top, bottom) = styleColours[index % styleColours.size]
+            val btn = bigButton("", top, bottom) {}
+            fun labelText() {
+                val mark = if (index == Prefs.int(this, "text_style", 0)) "● " else ""
+                btn.text = mark + st.name + "   " + st.sample
+            }
+            labelText()
+            btn.textSize = 15f
+            btn.setOnClickListener {
+                Prefs.setInt(this, "text_style", index)
+                previewFancy = index
+                previewStyleCounter = 0
+                Toast.makeText(this, "سټایل وټاکل سو: ${st.name}", Toast.LENGTH_SHORT).show()
+                refreshPreview()
+            }
+            styleCard.addView(btn)
+        }
+
         // ---------- Fonts ----------
         val fontCard = card("#5B1230", "#2E0818")
         fontCard.addView(title("فونټونه (${Fonts.all.size})", 21f, c("#FFC2D4")))
-        fontCard.addView(body("کوم فونټ چي دي خوښ سي، پرې ووهه.\nد کیبورډ توري به په هماغه فونټ سي."))
+        fontCard.addView(body("کوم فونټ چي دي خوښ سي، پرې ووهه.\nد کیبورډ تڼۍ به په هماغه فونټ سي.\nد لیکني ډیزاین لپاره پورته سټایل وټاکه."))
         root.addView(fontCard)
 
         val cardColours = listOf(
@@ -465,7 +535,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 3.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 4.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {

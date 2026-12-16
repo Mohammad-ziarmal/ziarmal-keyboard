@@ -3,7 +3,7 @@ package com.ziarmal.keyboard
 enum class KeyType {
     CHAR, SHIFT, BACKSPACE, SPACE, ENTER, LANG, SYMBOLS, SYMBOLS_NEXT,
     LETTERS, EMOJI, EMOJI_NEXT, CLIP, CLEAR_CLIP, FONT, WORDS,
-    POINTS, PANEL_TAB, POINT_DESIGN, POINT_CLOSE, POINT_PAGE, STYLE, LANG_SET, NONE
+    POINTS, PANEL_TAB, POINT_DESIGN, POINT_CLOSE, POINT_PAGE, STYLE, STYLE_PAGE, LANG_SET, NONE
 }
 
 data class Key(
@@ -34,99 +34,114 @@ object Layouts {
             k("6", "۶"), k("7", "۷"), k("8", "۸"), k("9", "۹"), k("0", "۰")
         )
 
-    /** Bottom row: SYM | font | language (پښتو/دري/EN) | space | . | کلمات | ⏎ */
-    private fun bottomRow(spaceLabel: String, langLabel: String = "پښتو") = row(
-        Key("SYM", "", KeyType.SYMBOLS, 1.3f),
+    /** Bottom row exactly like Mohammad's screenshot:
+     *  ?123 | font | _ | space | . | کلمات | ⏎
+     *  "font" opens the text-style picker (styles apply to typed text);
+     *  language switches from the toolbar pill (پښتو/دري/Eng). */
+    private fun bottomRow(spaceLabel: String) = row(
+        Key("?123", "", KeyType.SYMBOLS, 1.3f),
         Key("font", "", KeyType.FONT, 1.2f),
-        Key(langLabel, "", KeyType.LANG, 1.3f),
+        k("_"),
         Key(spaceLabel, " ", KeyType.SPACE, 4.0f),
-        k(".", "…"),
+        k(".", "؟", "…"),
         Key("کلمات", "", KeyType.WORDS, 1.4f),
         Key("⏎", "", KeyType.ENTER, 1.4f)
     )
 
     /**
-     * Pashto — COMPLETE letters.
-     * Main rows (30): ق و ع ر ټ ت ي پ ه خ غ ف / ا س ډ ږ ښ ګ ڼ ځ څ چ ج /
-     *                 ز ړ د ب ن م ک ل ش
-     * Shift rows (20): ث ح ذ ژ ص ض ط ظ ې ۍ / آ أ إ ؤ ئ ة ی ى ۀ ء
-     * Shift row 3: vowel marks َ ُ ِ ّ ْ ً ٌ ٍ
-     * Together: ا ب پ ت ټ ث ج چ ح خ ځ څ د ډ ذ ر ړ ز ژ ږ س ش ښ ص ض ط ظ ع غ ف ق
-     *           ک ګ ل م ن ڼ و ه ی ې ۍ ئ ة ؤ أ آ إ ى ي ۀ ء — every letter visible.
+     * Pashto — letter positions EXACTLY like Mohammad's screenshot
+     * (Screenshot_20261217-034249), read left-to-right as drawn:
+     *   ض ص ث ق ف غ ع ه خ ح ج چ
+     *   ش س ی ب ل ا ت ن م ک ګ
+     *   ⇧ ظ ط ز ر ذ د ړ و ډ ⌫
+     *   ?123 font _ space . کلمات ⏎
+     * Small alternate on the key corner = long-press:
+     *   ه→ة ۀ, خ→ځ, ح→څ, ش→ښ, ی→ۍ ې ي ئ, ب→پ, ا→آ أ إ, ت→ټ, ن→ڼ,
+     *   ګ→گ, ز→ژ, ر→ږ, و→ؤ, .→؟
+     * Shift page shows the rest visibly: ږ ې ۍ ئ ة ؤ أ آ إ ى ي ۀ,
+     * harakat marks, and ٱ ٲ ٳ ٵ ٶ ٷ ٸ ٹ.
+     * Together every Pashto letter is reachable:
+     * ا ب پ ت ټ ث ج چ ح خ ځ څ د ډ ذ ر ړ ز ژ ږ س ش ښ ص ض ط ظ ع غ ف ق
+     * ک ګ ل م ن ڼ و ه ی ې ۍ ئ ة ؤ أ آ إ ى ي ۀ ء گ — none missing.
      */
     fun pashto(shifted: Boolean, numbers: Boolean): List<List<Key>> {
         val rows = mutableListOf<List<Key>>()
         if (numbers) rows.add(numberRow(true))
         if (shifted) {
             rows.add(row(
-                k("ث"), k("ح"), k("ذ"), k("ژ"), k("ص"),
-                k("ض"), k("ط"), k("ظ"), k("ې"), k("ۍ")
+                k("ږ"), k("ې"), k("ۍ"), k("ئ"), k("ة"), k("ؤ"),
+                k("أ"), k("آ"), k("إ"), k("ى"), k("ي"), k("ۀ")
             ))
             rows.add(row(
-                k("آ"), k("أ"), k("إ"), k("ؤ"), k("ئ"),
-                k("ة"), k("ی"), k("ى"), k("ۀ"), k("ء")
+                Key("ـً", "ً"), Key("ـٌ", "ٌ"), Key("ـٍ", "ٍ"), Key("ـَ", "َ"),
+                Key("ـُ", "ُ"), Key("ـِ", "ِ"), Key("ـّ", "ّ"), Key("ـْ", "ْ"),
+                Key("ـٰ", "ٰ"), k("ء")
             ))
             rows.add(row(
-                shift, k("َ"), k("ُ"), k("ِ"), k("ّ"),
-                k("ْ"), k("ً"), k("ٌ"), k("ٍ"), back
+                shift, k("ٱ"), k("ٲ"), k("ٳ"), k("ٵ"),
+                k("ٶ"), k("ٷ"), k("ٸ"), k("ٹ"), back
             ))
         } else {
             rows.add(row(
-                k("ق"), k("و", "ؤ"), k("ع"), k("ر"), k("ټ", "ط"), k("ت"),
-                k("ي", "ې", "ی", "ۍ", "ئ"), k("پ"), k("ه", "ح", "ۀ", "ة"), k("خ"), k("غ"), k("ف")
+                k("ض"), k("ص"), k("ث"), k("ق"), k("ف"), k("غ"), k("ع"),
+                k("ه", "ة", "ۀ"), k("خ", "ځ"), k("ح", "څ"), k("ج"), k("چ")
             ))
             rows.add(row(
-                k("ا", "آ", "أ", "إ"), k("س", "ث", "ص"), k("ډ"), k("ږ"), k("ښ", "ش"),
-                k("ګ", "گ"), k("ڼ"), k("ځ"), k("څ"), k("چ"), k("ج")
+                k("ش", "ښ"), k("س"), k("ی", "ۍ", "ې", "ي", "ئ"), k("ب", "پ"),
+                k("ل"), k("ا", "آ", "أ", "إ"), k("ت", "ټ"), k("ن", "ڼ"),
+                k("م"), k("ک"), k("ګ", "گ")
             ))
             rows.add(row(
-                shift, k("ز", "ژ", "ظ"), k("ړ"), k("د", "ذ", "ض"), k("ب"),
-                k("ن"), k("م"), k("ک"), k("ل"), k("ش"), back
+                shift, k("ظ"), k("ط"), k("ز", "ژ"), k("ر", "ږ"), k("ذ"),
+                k("د"), k("ړ"), k("و", "ؤ"), k("ډ"), back
             ))
         }
-        rows.add(bottomRow("زیارمل کیبورډ", "پښتو"))
+        rows.add(bottomRow("زیارمل کیبورډ"))
         return rows
     }
 
     /**
-     * Dari — COMPLETE letters.
-     * Main rows: ض ص ث ق ف غ ع ه خ ح ج / ش س ی ب ل ا ت ن م ک چ /
-     *            گ ژ پ د ذ ر ز و ط ظ  (چ ژ گ پ all on main rows)
-     * Shift rows: آ أ إ ؤ ئ ة ء ۀ ى ي / vowel marks / « » ؛ ؟ ! : ٪ ٬
-     * Together: ا ب پ ت ث ج چ ح خ د ذ ر ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن و ه
-     *           ی ئ ؤ ة آ أ إ ء ۀ ى ي — every letter visible.
+     * Dari — same organised positions as the screenshot, Dari letters:
+     *   ض ص ث ق ف غ ع ه خ ح ج چ
+     *   ش س ی ب ل ا ت ن م ک گ
+     *   ⇧ ظ ط ز ر ذ د ۀ و ؤ ⌫
+     * Long-press: ه→ة ۀ, ی→ئ ي, ب→پ, ا→آ أ إ, گ→ګ, ز→ژ, و→ؤ.
+     * Shift: آ أ إ ؤ ئ ة ء ۀ ى ي / harakat / « » ؛ ؟ ! : ٪ ٬ ،
+     * Together: ا ب پ ت ث ج چ ح خ د ذ ر ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن
+     * و ه ی ئ ؤ ة آ أ إ ء ۀ ى ي — every Dari letter reachable.
      */
     fun dari(shifted: Boolean, numbers: Boolean): List<List<Key>> {
         val rows = mutableListOf<List<Key>>()
         if (numbers) rows.add(numberRow(true))
         if (shifted) {
             rows.add(row(
-                k("آ"), k("أ"), k("إ"), k("ؤ"), k("ئ"),
-                k("ة"), k("ء"), k("ۀ"), k("ى"), k("ي")
+                k("آ"), k("أ"), k("إ"), k("ؤ"), k("ئ"), k("ة"),
+                k("ء"), k("ۀ"), k("ى"), k("ي"), k("ې")
             ))
             rows.add(row(
-                k("َ"), k("ُ"), k("ِ"), k("ّ"), k("ْ"),
-                k("ً"), k("ٌ"), k("ٍ"), k("ٰ"), k("ٖ")
+                Key("ـً", "ً"), Key("ـٌ", "ٌ"), Key("ـٍ", "ٍ"), Key("ـَ", "َ"),
+                Key("ـُ", "ُ"), Key("ـِ", "ِ"), Key("ـّ", "ّ"), Key("ـْ", "ْ"),
+                Key("ـٰ", "ٰ"), Key("ـٖ", "ٖ")
             ))
             rows.add(row(
-                shift, k("«"), k("»"), k("؛"), k("؟"),
-                k("!"), k(":"), k("٪"), k("٬"), back
+                shift, k("«"), k("»"), k("؛"), k("؟"), k("!"),
+                k(":"), k("٪"), k("٬"), k("،"), back
             ))
         } else {
             rows.add(row(
-                k("ض"), k("ص"), k("ث"), k("ق"), k("ف"), k("غ"),
-                k("ع"), k("ه", "ة", "ۀ"), k("خ"), k("ح"), k("ج")
+                k("ض"), k("ص"), k("ث"), k("ق"), k("ف"), k("غ"), k("ع"),
+                k("ه", "ة", "ۀ"), k("خ"), k("ح"), k("ج"), k("چ")
             ))
             rows.add(row(
-                k("ش"), k("س"), k("ی", "ئ", "ي"), k("ب"), k("ل"), k("ا", "آ", "أ", "إ"),
-                k("ت"), k("ن"), k("م"), k("ک"), k("چ")
+                k("ش"), k("س"), k("ی", "ئ", "ي"), k("ب", "پ"), k("ل"),
+                k("ا", "آ", "أ", "إ"), k("ت"), k("ن"), k("م"), k("ک"), k("گ", "ګ")
             ))
             rows.add(row(
-                shift, k("گ", "ګ"), k("ژ"), k("پ"), k("د"), k("ذ"),
-                k("ر"), k("ز"), k("و", "ؤ"), k("ط"), k("ظ"), back
+                shift, k("ظ"), k("ط"), k("ز", "ژ"), k("ر"), k("ذ"),
+                k("د"), k("ۀ"), k("و", "ؤ"), k("ؤ"), back
             ))
         }
-        rows.add(bottomRow("کیبورد زیارمل", "دري"))
+        rows.add(bottomRow("کیبورد زیارمل"))
         return rows
     }
 
@@ -153,15 +168,7 @@ object Layouts {
             shift, plain("z"), plain("x"), plain("c"), plain("v"), plain("b"),
             plain("n"), plain("m"), k(","), back
         ))
-        rows.add(row(
-            Key("SYM", "", KeyType.SYMBOLS, 1.3f),
-            Key("font", "", KeyType.FONT, 1.2f),
-            Key("EN", "", KeyType.LANG, 1.3f),
-            Key("Ziarmal Keyboard", " ", KeyType.SPACE, 4.0f),
-            k(".", "…"),
-            Key("کلمات", "", KeyType.WORDS, 1.4f),
-            Key("⏎", "", KeyType.ENTER, 1.4f)
-        ))
+        rows.add(bottomRow("Ziarmal Keyboard"))
         return rows
     }
 
@@ -337,7 +344,7 @@ object Layouts {
      * Panel with 4 tabs: پواینټونه / شکلونه / حرکتونه / سټایلونه.
      * Points tab is paged: <<<< page >>>>.
      */
-    fun panel(tab: Int, pointPage: Int, activePoint: Int, fancyStyle: Int): List<List<Key>> {
+    fun panel(tab: Int, pointPage: Int, activePoint: Int, fancyStyle: Int, stylePage: Int = 0): List<List<Key>> {
         val rows = mutableListOf<List<Key>>()
         rows.add(panelTabs(tab))
         when (tab) {
@@ -370,12 +377,25 @@ object Layouts {
                     h("ؒ", "ؒ"), h("ؓ", "ؓ"), h("ؔ", "ؔ"), h("ؕ", "ؕ"), h("ؖ", "ؖ")
                 ))
             }
-            3 -> { // سټایلونه fancy letter styles
-                rows.add(row(Key("سټایل وټاکه، بیا ولیکه — توري به په هماغه ډیزاین سي", "", KeyType.NONE, 1f)))
-                Fancy.styles.forEachIndexed { i, st ->
-                    val mark = if (i == fancyStyle) "● " else ""
-                    rows.add(row(Key(mark + st.name + "   " + st.sample, i.toString(), KeyType.STYLE, 1f)))
-                }
+            3 -> { // سټایلونه decorative text styles, paged, preview محمد زیارمل
+                val perPage = 6
+                val pages = (TextStyles.count + perPage - 1) / perPage
+                val page = stylePage.coerceIn(0, pages - 1)
+                rows.add(row(Key("فونټ وټاکه — لیکنه به په هماغه ډیزاین سي", "", KeyType.NONE, 1f)))
+                rows.add(row(
+                    Key("<<<<", "-1", KeyType.STYLE_PAGE, 1.4f),
+                    Key("پاڼه ${page + 1} / $pages", "", KeyType.NONE, 1.6f),
+                    Key(">>>>", "1", KeyType.STYLE_PAGE, 1.4f)
+                ))
+                TextStyles.styles.drop(page * perPage).take(perPage)
+                    .forEachIndexed { i, st ->
+                        val idx = page * perPage + i
+                        val mark = if (idx == fancyStyle) "● " else ""
+                        rows.add(row(Key(
+                            mark + st.name + "   " + st.sample,
+                            idx.toString(), KeyType.STYLE, 1f
+                        )))
+                    }
             }
             else -> { // پواینټونه paged designs
                 val page = pointPage.coerceIn(0, pointPageCount - 1)

@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard v3.
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v4.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
@@ -27,7 +27,10 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه
     private var pointPage = 0
     private var activePoint = -1  // point frame currently open, -1 = none
-    private var fancyStyle = 0
+    private var fancyStyle = 0    // decorative text style (TextStyles), 0 = plain
+    private var stylePage = 0
+    private var styleCounter = 0  // letter counter so harakat styles cycle live
+    private var lastCommitLength = 0  // styled length of last key, for long-press replace
     private var clipboard: ClipboardManager? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -67,6 +70,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         super.onStartInputView(info, restarting)
         // Re-read every setting so changes in the app apply at once.
         lang = Prefs.lang(this)
+        fancyStyle = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
+        styleCounter = 0
         shiftState = 0
         mode = 0
         if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
@@ -90,17 +95,19 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             0 -> 4f; 2 -> 26f; else -> 12f
         }
         view.shiftState = shiftState
-        view.topLabel = if (activePoint >= 0)
-            "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
-        else "زیارمل کیبورډ"
+        view.topLabel = when {
+            activePoint >= 0 -> "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
+            fancyStyle > 0 -> "font: ${TextStyles.styles[fancyStyle].name} — لیکنه په همدې ډیزاین کېږي"
+            else -> "زیارمل کیبورډ"
+        }
         view.langLabel = Layouts.langShort[lang]
         view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
-        val numbers = Prefs.bool(this, "number_row", true)
+        val numbers = Prefs.bool(this, "number_row_v4", false)
         view.rows = when (mode) {
             1 -> Layouts.symbols(symbolPage)
             2 -> Layouts.emoji(emojiPage)
             3 -> Layouts.clipboard(Prefs.clips(this))
-            4 -> Layouts.panel(panelTab, pointPage, activePoint, fancyStyle)
+            4 -> Layouts.panel(panelTab, pointPage, activePoint, fancyStyle, stylePage)
             else -> when (lang) {
                 0 -> Layouts.pashto(shiftState > 0, numbers)
                 1 -> Layouts.dari(shiftState > 0, numbers)
@@ -132,7 +139,10 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private fun currentWord(): String {
         val ic = currentInputConnection ?: return ""
         val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return ""
-        return before.takeLastWhile { it.isLetter() || it == '‌' }
+        return before.takeLastWhile {
+            it.isLetter() || it == '‌' || it == 'ـ' || it == ' ' ||
+                Character.getType(it) == Character.NON_SPACING_MARK.toInt()
+        }
     }
 
     private fun updateSuggestions() {
@@ -141,7 +151,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             view.suggestions = emptyList()
             return
         }
-        view.suggestions = Dict.suggest(lang, currentWord(), Prefs.learned(this))
+        view.suggestions = Dict.suggest(lang, TextStyles.strip(currentWord()), Prefs.learned(this))
     }
 
     override fun onSuggestion(word: String) {
@@ -149,15 +159,21 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         val ic = currentInputConnection ?: return
         val cur = currentWord()
         if (cur.isNotEmpty()) ic.deleteSurroundingText(cur.length, 0)
-        ic.commitText("$word ", 1)
+        ic.commitText(TextStyles.transform(fancyStyle, word, 0) + " ", 1)
+        styleCounter = 0
         Prefs.learn(this, word)
         updateSuggestions()
     }
 
     override fun onReplaceLast(oldLength: Int, text: String) {
         val ic = currentInputConnection ?: return
-        if (oldLength > 0) ic.deleteSurroundingText(oldLength, 0)
-        ic.commitText(text, 1)
+        // The base key was committed styled (letter + marks), so delete the
+        // styled length, then commit the alternate in the same style.
+        val del = if (lastCommitLength > 0) lastCommitLength else oldLength
+        if (del > 0) ic.deleteSurroundingText(del, 0)
+        val styled = TextStyles.transform(fancyStyle, text, (styleCounter - 1).coerceAtLeast(0))
+        ic.commitText(styled, 1)
+        lastCommitLength = styled.length
         updateSuggestions()
     }
 
@@ -177,8 +193,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             "font" -> {
-                val next = (Prefs.font(this) + 1) % Fonts.all.size
-                Prefs.setFont(this, next)
+                // Font = text style picker: typed text takes the design.
+                panelTab = 3
+                mode = if (mode == 4) 0 else 4
                 refresh()
             }
             "points" -> {
@@ -221,7 +238,10 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         when (key.type) {
             KeyType.CHAR -> {
                 if (ic != null && text.isNotEmpty()) {
-                    ic.commitText(Fancy.transform(fancyStyle, text), 1)
+                    val styled = TextStyles.transform(fancyStyle, text, styleCounter)
+                    ic.commitText(styled, 1)
+                    lastCommitLength = styled.length
+                    styleCounter += text.count { it.isLetterOrDigit() }
                 }
                 if (shiftState == 1 && mode == 0) {
                     shiftState = 0
@@ -238,15 +258,22 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             KeyType.SPACE -> {
-                val word = currentWord()
+                val word = TextStyles.strip(currentWord())
                 if (word.length >= 2) Prefs.learn(this, word)
+                styleCounter = 0
                 ic?.commitText(" ", 1)
             }
             KeyType.BACKSPACE -> {
                 if (ic != null) {
                     val selected = ic.getSelectedText(0)
                     if (!selected.isNullOrEmpty()) ic.commitText("", 1)
-                    else ic.deleteSurroundingText(1, 0)
+                    else {
+                        // One backspace removes the whole decorated letter.
+                        val before = ic.getTextBeforeCursor(24, 0)?.toString() ?: ""
+                        val len = TextStyles.lastClusterLength(before).coerceAtLeast(1)
+                        ic.deleteSurroundingText(len, 0)
+                        if (styleCounter > 0) styleCounter--
+                    }
                 }
             }
             KeyType.ENTER -> {
@@ -296,8 +323,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             KeyType.FONT -> {
-                val next = (Prefs.font(this) + 1) % Fonts.all.size
-                Prefs.setFont(this, next)
+                panelTab = 3
+                mode = 4
                 refresh()
             }
             KeyType.WORDS -> {
@@ -338,8 +365,15 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             KeyType.STYLE -> {
-                fancyStyle = text.toIntOrNull() ?: 0
+                fancyStyle = (text.toIntOrNull() ?: 0).coerceIn(0, TextStyles.count - 1)
+                Prefs.setInt(this, "text_style", fancyStyle)
+                styleCounter = 0
                 mode = 0
+                refresh()
+            }
+            KeyType.STYLE_PAGE -> {
+                val pages = (TextStyles.count + 5) / 6
+                stylePage = (stylePage + (text.toIntOrNull() ?: 0)).coerceIn(0, pages - 1)
                 refresh()
             }
             KeyType.LANG_SET -> {
