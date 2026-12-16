@@ -1,0 +1,7 @@
+key.properties
+release.p12
+hidden_files/
+build/
+app/build/
+.gradle/
+local.properties
