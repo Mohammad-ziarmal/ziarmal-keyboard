@@ -1,18 +1,54 @@
 package com.ziarmal.keyboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard.
- *  No internet permission, no data collection: typing never leaves the phone. */
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v2.
+ *  No internet permission, no data collection: typing, clipboard history and
+ *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     private var kb: KeyboardView? = null
     private var lang = 0          // 0 Pashto, 1 Dari, 2 English
-    private var shifted = false
-    private var mode = 0          // 0 letters, 1 symbols, 2 emoji
+    private var shiftState = 0    // 0 off, 1 one-shot shift, 2 caps lock
+    private var lastShiftTap = 0L
+    private var mode = 0          // 0 letters, 1 symbols, 2 emoji, 3 clipboard
     private var emojiPage = 0
+    private var symbolPage = 0
+    private var clipboard: ClipboardManager? = null
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.addPrimaryClipChangedListener(clipListener)
+    }
+
+    override fun onDestroy() {
+        clipboard?.removePrimaryClipChangedListener(clipListener)
+        super.onDestroy()
+    }
+
+    private fun readClip(): String? = try {
+        val clip: ClipData? = clipboard?.primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(this)?.toString()
+        } else null
+    } catch (e: Exception) {
+        null
+    }
 
     override fun onCreateInputView(): View {
         lang = Prefs.lang(this)
@@ -25,38 +61,153 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        // Re-read theme/font/language so changes in the app apply at once.
+        // Re-read every setting so changes in the app apply at once.
         lang = Prefs.lang(this)
-        shifted = false
+        shiftState = 0
         mode = 0
+        if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
         refresh()
+        updateSuggestions()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        kb?.suggestions = emptyList()
+        super.onFinishInputView(finishingInput)
     }
 
     private fun refresh() {
         val view = kb ?: return
         view.theme = Themes.all[Prefs.theme(this)]
         view.typeface = Fonts.load(this, Prefs.font(this))
+        view.keyHeightDp = when (Prefs.int(this, "key_height", 1)) {
+            0 -> 50f; 2 -> 64f; else -> 56f
+        }
+        view.cornerDp = when (Prefs.int(this, "key_shape", 1)) {
+            0 -> 4f; 2 -> 26f; else -> 12f
+        }
+        view.shiftState = shiftState
         view.topLabel = "زیارمل کیبورډ • " + Layouts.langNames[lang]
+        val numbers = Prefs.bool(this, "number_row", true)
         view.rows = when (mode) {
-            1 -> Layouts.symbols()
+            1 -> Layouts.symbols(symbolPage)
             2 -> Layouts.emoji(emojiPage)
+            3 -> Layouts.clipboard(Prefs.clips(this))
             else -> when (lang) {
-                0 -> Layouts.pashto(shifted)
-                1 -> Layouts.dari(shifted)
-                else -> Layouts.english(shifted)
+                0 -> Layouts.pashto(shiftState > 0, numbers)
+                1 -> Layouts.dari(shiftState > 0, numbers)
+                else -> Layouts.english(shiftState > 0, numbers)
             }
         }
         view.invalidate()
     }
 
+    private fun feedback() {
+        if (Prefs.bool(this, "sound", true)) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.35f)
+            } catch (e: Exception) { /* ignore */ }
+        }
+        if (Prefs.bool(this, "vibrate", true)) {
+            try {
+                val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (Build.VERSION.SDK_INT >= 26) {
+                    vib?.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION") vib?.vibrate(12)
+                }
+            } catch (e: Exception) { /* ignore */ }
+        }
+    }
+
+    private fun currentWord(): String {
+        val ic = currentInputConnection ?: return ""
+        val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return ""
+        return before.takeLastWhile { it.isLetter() || it == '‌' }
+    }
+
+    private fun updateSuggestions() {
+        val view = kb ?: return
+        if (!Prefs.bool(this, "suggestions", true) || mode != 0) {
+            view.suggestions = emptyList()
+            return
+        }
+        view.suggestions = Dict.suggest(lang, currentWord(), Prefs.learned(this))
+    }
+
+    override fun onSuggestion(word: String) {
+        feedback()
+        val ic = currentInputConnection ?: return
+        val cur = currentWord()
+        if (cur.isNotEmpty()) ic.deleteSurroundingText(cur.length, 0)
+        ic.commitText("$word ", 1)
+        Prefs.learn(this, word)
+        updateSuggestions()
+    }
+
+    override fun onReplaceLast(oldLength: Int, text: String) {
+        val ic = currentInputConnection ?: return
+        if (oldLength > 0) ic.deleteSurroundingText(oldLength, 0)
+        ic.commitText(text, 1)
+        updateSuggestions()
+    }
+
+    override fun onTool(tool: String) {
+        feedback()
+        when (tool) {
+            "clipboard" -> {
+                if (Prefs.bool(this, "clipboard", true)) {
+                    readClip()?.let { Prefs.saveClip(this, it) }
+                }
+                mode = if (mode == 3) 0 else 3
+                refresh()
+            }
+            "theme" -> {
+                val next = (Prefs.theme(this) + 1) % Themes.all.size
+                Prefs.setTheme(this, next)
+                refresh()
+            }
+            "font" -> {
+                val next = (Prefs.font(this) + 1) % Fonts.all.size
+                Prefs.setFont(this, next)
+                refresh()
+            }
+            "settings" -> {
+                try {
+                    val intent = Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                } catch (e: Exception) { /* ignore */ }
+            }
+        }
+        updateSuggestions()
+    }
+
     override fun onKey(key: Key, text: String) {
+        feedback()
         val ic = currentInputConnection
         when (key.type) {
             KeyType.CHAR -> {
                 if (ic != null && text.isNotEmpty()) ic.commitText(text, 1)
-                if (shifted && mode == 0) { shifted = false; refresh() }
+                if (shiftState == 1 && mode == 0) {
+                    shiftState = 0
+                    refresh()
+                }
             }
-            KeyType.SPACE -> ic?.commitText(" ", 1)
+            KeyType.CLIP -> {
+                if (ic != null && text.isNotEmpty()) ic.commitText(text, 1)
+                mode = 0
+                refresh()
+            }
+            KeyType.CLEAR_CLIP -> {
+                Prefs.clearClips(this)
+                refresh()
+            }
+            KeyType.SPACE -> {
+                val word = currentWord()
+                if (word.length >= 2) Prefs.learn(this, word)
+                ic?.commitText(" ", 1)
+            }
             KeyType.BACKSPACE -> {
                 if (ic != null) {
                     val selected = ic.getSelectedText(0)
@@ -66,8 +217,10 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             }
             KeyType.ENTER -> {
                 val info = currentInputEditorInfo
-                val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
-                val noEnter = (info?.imeOptions?.and(EditorInfo.IME_FLAG_NO_ENTER_ACTION) ?: 0) != 0
+                val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
+                    ?: EditorInfo.IME_ACTION_NONE
+                val noEnter =
+                    (info?.imeOptions?.and(EditorInfo.IME_FLAG_NO_ENTER_ACTION) ?: 0) != 0
                 if (ic != null && !noEnter && action != EditorInfo.IME_ACTION_NONE &&
                     action != EditorInfo.IME_ACTION_UNSPECIFIED
                 ) {
@@ -76,18 +229,34 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                     ic?.commitText("\n", 1)
                 }
             }
-            KeyType.SHIFT -> { shifted = !shifted; refresh() }
+            KeyType.SHIFT -> {
+                val now = System.currentTimeMillis()
+                shiftState = when {
+                    shiftState == 2 -> 0
+                    shiftState == 1 && now - lastShiftTap < 450 -> 2  // double-tap = caps lock
+                    shiftState == 1 -> 0
+                    else -> 1
+                }
+                lastShiftTap = now
+                refresh()
+            }
             KeyType.LANG -> {
                 lang = (lang + 1) % 3
                 Prefs.setLang(this, lang)
-                shifted = false
-                if (mode != 0) mode = 0
+                shiftState = 0
+                mode = 0
                 refresh()
             }
-            KeyType.SYMBOLS -> { mode = 1; refresh() }
+            KeyType.SYMBOLS -> { mode = 1; symbolPage = 0; refresh() }
+            KeyType.SYMBOLS_NEXT -> { symbolPage = (symbolPage + 1) % 2; refresh() }
             KeyType.LETTERS -> { mode = 0; refresh() }
             KeyType.EMOJI -> { mode = 2; refresh() }
-            KeyType.EMOJI_NEXT -> { emojiPage = (emojiPage + 1) % 2; refresh() }
+            KeyType.EMOJI_NEXT -> {
+                emojiPage = (emojiPage + 1) % Layouts.emojiPageCount
+                refresh()
+            }
+            KeyType.NONE -> { /* empty clipboard message */ }
         }
+        updateSuggestions()
     }
 }

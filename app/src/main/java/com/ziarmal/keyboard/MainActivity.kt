@@ -155,6 +155,135 @@ class MainActivity : Activity() {
         steps.addView(test)
         root.addView(steps)
 
+
+        // ---------- Live preview keyboard ----------
+        val previewCard = card("#0C4A6E", "#082F49")
+        previewCard.addView(title("دلته یې وازمایه", 21f, c("#BAE6FD")))
+        previewCard.addView(body("دا هماغه کیبورډ دی — توري ووهه، ډیزاین او فونټ په پورته کارډونو کي بدل کړه."))
+        root.addView(previewCard)
+        val preview = KeyboardView(this)
+        var previewLang = Prefs.lang(this)
+        var previewShift = 0
+        var previewMode = 0
+        fun refreshPreview() {
+            preview.theme = Themes.all[Prefs.theme(this)]
+            preview.typeface = Fonts.load(this, Prefs.font(this))
+            preview.keyHeightDp = when (Prefs.int(this, "key_height", 1)) { 0 -> 50f; 2 -> 64f; else -> 56f }
+            preview.cornerDp = when (Prefs.int(this, "key_shape", 1)) { 0 -> 4f; 2 -> 26f; else -> 12f }
+            preview.shiftState = previewShift
+            preview.topLabel = "زیارمل کیبورډ • " + Layouts.langNames[previewLang]
+            val numbers = Prefs.bool(this, "number_row", true)
+            preview.rows = when (previewMode) {
+                1 -> Layouts.symbols(0)
+                2 -> Layouts.emoji(0)
+                3 -> Layouts.clipboard(Prefs.clips(this))
+                else -> when (previewLang) {
+                    0 -> Layouts.pashto(previewShift > 0, numbers)
+                    1 -> Layouts.dari(previewShift > 0, numbers)
+                    else -> Layouts.english(previewShift > 0, numbers)
+                }
+            }
+        }
+        preview.listener = object : KeyboardView.Listener {
+            override fun onKey(key: Key, text: String) {
+                when (key.type) {
+                    KeyType.CHAR, KeyType.CLIP -> {
+                        test.append(text)
+                        if (previewShift == 1) { previewShift = 0; refreshPreview() }
+                        if (key.type == KeyType.CLIP) { previewMode = 0; refreshPreview() }
+                    }
+                    KeyType.SPACE -> test.append(" ")
+                    KeyType.ENTER -> test.append("\n")
+                    KeyType.BACKSPACE -> {
+                        val t = test.text.toString()
+                        if (t.isNotEmpty()) test.setText(t.dropLast(1))
+                        test.setSelection(test.text.length)
+                    }
+                    KeyType.SHIFT -> { previewShift = if (previewShift == 0) 1 else 0; refreshPreview() }
+                    KeyType.LANG -> { previewLang = (previewLang + 1) % 3; previewMode = 0; refreshPreview() }
+                    KeyType.SYMBOLS -> { previewMode = 1; refreshPreview() }
+                    KeyType.SYMBOLS_NEXT -> { previewMode = 1; refreshPreview() }
+                    KeyType.LETTERS -> { previewMode = 0; refreshPreview() }
+                    KeyType.EMOJI -> { previewMode = 2; refreshPreview() }
+                    KeyType.EMOJI_NEXT -> { previewMode = 2; refreshPreview() }
+                    KeyType.CLEAR_CLIP -> { Prefs.clearClips(this@MainActivity); refreshPreview() }
+                    KeyType.NONE -> {}
+                }
+                val cur = test.text.toString().takeLastWhile { it.isLetter() }
+                preview.suggestions =
+                    if (Prefs.bool(this@MainActivity, "suggestions", true) && previewMode == 0)
+                        Dict.suggest(previewLang, cur, Prefs.learned(this@MainActivity))
+                    else emptyList()
+            }
+            override fun onReplaceLast(oldLength: Int, text: String) {
+                val t = test.text.toString()
+                test.setText(t.dropLast(oldLength.coerceAtMost(t.length)) + text)
+                test.setSelection(test.text.length)
+            }
+            override fun onTool(tool: String) {
+                when (tool) {
+                    "clipboard" -> { previewMode = if (previewMode == 3) 0 else 3; refreshPreview() }
+                    "theme" -> {
+                        Prefs.setTheme(this@MainActivity, (Prefs.theme(this@MainActivity) + 1) % Themes.all.size)
+                        refreshPreview()
+                    }
+                    "font" -> {
+                        Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
+                        refreshPreview()
+                    }
+                    "settings" -> Toast.makeText(this@MainActivity, "همدلته یې، لاندي سیټینګونه دي", Toast.LENGTH_SHORT).show()
+                }
+            }
+            override fun onSuggestion(word: String) {
+                val t = test.text.toString()
+                val cur = t.takeLastWhile { it.isLetter() }
+                test.setText(t.dropLast(cur.length) + word + " ")
+                test.setSelection(test.text.length)
+                preview.suggestions = emptyList()
+            }
+        }
+        refreshPreview()
+        root.addView(preview)
+
+        // ---------- Settings toggles ----------
+        val setCard = card("#134E4A", "#042F2E")
+        setCard.addView(title("سیټینګونه", 21f, c("#99F6E4")))
+        root.addView(setCard)
+        fun toggleRow(label: String, key: String, def: Boolean) {
+            val btn = bigButton("", "#0F766E", "#0B3B38") {}
+            fun labelText() {
+                val on = Prefs.bool(this, key, def)
+                btn.text = label + if (on) " : چالان ✓" else " : بند ✗"
+            }
+            labelText()
+            btn.setOnClickListener {
+                Prefs.setBool(this, key, !Prefs.bool(this, key, def))
+                labelText()
+                refreshPreview()
+            }
+            setCard.addView(btn)
+        }
+        toggleRow("🔊 د تڼۍ ږغ", "sound", true)
+        toggleRow("📳 لړزه (وایبریشن)", "vibrate", true)
+        toggleRow("💡 د کلمو وړاندیزونه", "suggestions", true)
+        toggleRow("📋 کلپ بورډ تاریخچه", "clipboard", true)
+        toggleRow("🔢 د شمېرو کرښه", "number_row", true)
+        fun choiceRow(label: String, key: String, options: List<String>) {
+            val btn = bigButton("", "#0369A1", "#0A3A5C") {}
+            fun labelText() {
+                btn.text = label + " : " + options[Prefs.int(this, key, 1).coerceIn(0, options.size - 1)]
+            }
+            labelText()
+            btn.setOnClickListener {
+                Prefs.setInt(this, key, (Prefs.int(this, key, 1) + 1) % options.size)
+                labelText()
+                refreshPreview()
+            }
+            setCard.addView(btn)
+        }
+        choiceRow("↕ د تڼیو لوړوالی", "key_height", listOf("کوچنی", "منځنی", "لوی"))
+        choiceRow("⬜ د تڼیو بڼه", "key_shape", listOf("څلورکونجه", "ګردي", "اوږدې ګردي"))
+
         // ---------- Themes ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
@@ -184,10 +313,11 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     Prefs.setTheme(this@MainActivity, index)
                     Toast.makeText(this@MainActivity, "ډیزاین وټاکل سو: ${t.name}", Toast.LENGTH_SHORT).show()
+                    refreshPreview()
                 }
             }
             cell.addView(ThemePreview(t))
-            cell.addView(title(t.name, 15f))
+            cell.addView(title((if (index == Prefs.theme(this)) "✓ " else "") + t.name, 15f))
             rowLayout?.addView(cell)
         }
 
@@ -213,11 +343,12 @@ class MainActivity : Activity() {
                 typeface = Fonts.load(this@MainActivity, index)
             }
             cell.addView(sample)
-            cell.addView(body(f.name, c("#FFD166")))
+            cell.addView(body((if (index == Prefs.font(this)) "✓ " else "") + f.name, c("#FFD166")))
             cell.isClickable = true
             cell.setOnClickListener {
                 Prefs.setFont(this, index)
                 Toast.makeText(this, "فونټ وټاکل سو: ${f.name}", Toast.LENGTH_SHORT).show()
+                refreshPreview()
             }
             root.addView(cell)
         }
@@ -237,7 +368,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 1.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 2.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {

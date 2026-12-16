@@ -33,7 +33,19 @@ object Themes {
         KbTheme("ژیړ لمر", c("#713F12"), c("#422006"), c("#A16207"), c("#FEFCE8"), c("#57330D"), c("#FDE68A"), c("#FACC15")),
         KbTheme("سور اور", c("#7F1D1D"), c("#450A0A"), c("#991B1B"), c("#FEF2F2"), c("#5F1414"), c("#FECACA"), c("#F87171")),
         KbTheme("شین اسمان", c("#164E63"), c("#083344"), c("#155E75"), c("#ECFEFF"), c("#0E3D4D"), c("#A5F3FC"), c("#22D3EE")),
-        KbTheme("خړ سپین", c("#334155"), c("#0F172A"), c("#475569"), c("#F8FAFC"), c("#1E293B"), c("#CBD5E1"), c("#94A3B8"))
+        KbTheme("خړ سپین", c("#334155"), c("#0F172A"), c("#475569"), c("#F8FAFC"), c("#1E293B"), c("#CBD5E1"), c("#94A3B8")),
+        KbTheme("زرین سپین", c("#FFFBEB"), c("#FEF3C7"), c("#FFFFFF"), c("#78350F"), c("#FDE68A"), c("#92400E"), c("#D97706")),
+        KbTheme("شین زرین", c("#052E16"), c("#02120A"), c("#14532D"), c("#FEF9C3"), c("#052E16"), c("#FACC15"), c("#FACC15")),
+        KbTheme("نیلي زرین", c("#172554"), c("#020617"), c("#1E3A8A"), c("#FFFFFF"), c("#172554"), c("#FACC15"), c("#F59E0B")),
+        KbTheme("تور سور", c("#180404"), c("#000000"), c("#450A0A"), c("#FEE2E2"), c("#7F1D1D"), c("#FCA5A5"), c("#EF4444")),
+        KbTheme("بنفش زرین", c("#2E1065"), c("#12042E"), c("#4C1D95"), c("#FFFFFF"), c("#2E1065"), c("#FDE68A"), c("#F59E0B")),
+        KbTheme("سمندري شین", c("#022C22"), c("#011511"), c("#065F46"), c("#ECFDF5"), c("#022C22"), c("#6EE7B7"), c("#10B981")),
+        KbTheme("ګلاب سپین", c("#FFF1F2"), c("#FFE4E6"), c("#FFFFFF"), c("#881337"), c("#FECDD3"), c("#9F1239"), c("#E11D48")),
+        KbTheme("اسمان زرین", c("#0C4A6E"), c("#082F49"), c("#075985"), c("#FFFFFF"), c("#0C4A6E"), c("#FDE68A"), c("#FBBF24")),
+        KbTheme("قهوه زرین", c("#292524"), c("#0C0A09"), c("#44403C"), c("#FEF3C7"), c("#292524"), c("#FACC15"), c("#EAB308")),
+        KbTheme("شین اسمان سپین", c("#ECFEFF"), c("#CFFAFE"), c("#FFFFFF"), c("#164E63"), c("#A5F3FC"), c("#155E75"), c("#0891B2")),
+        KbTheme("تور بنفش", c("#1E1B4B"), c("#090716"), c("#312E81"), c("#EEF2FF"), c("#1E1B4B"), c("#C7D2FE"), c("#818CF8")),
+        KbTheme("نارنجي تور", c("#1C0A00"), c("#000000"), c("#431407"), c("#FFEDD5"), c("#7C2D12"), c("#FDBA74"), c("#F97316"))
     )
 }
 
@@ -81,7 +93,70 @@ object Fonts {
         KbFont("Pacifico", "pacifico.ttf"),
         KbFont("Lobster", "lobster.ttf"),
         KbFont("Dancing Script", "dancing_script.ttf"),
-        KbFont("Playfair", "playfair.ttf")
+        KbFont("Playfair", "playfair.ttf"),
+        KbFont("Katibeh", "katibeh.ttf"),
+        KbFont("IBM Plex Sans Arabic", "ibm_plex_sans_arabic.ttf"),
+        KbFont("IBM Plex Sans Arabic 700", "ibm_plex_sans_arabic_700.ttf"),
+        KbFont("Noto Naskh Arabic 700", "noto_naskh_arabic_700.ttf"),
+        KbFont("Amiri Quran", "amiri_quran.ttf"),
+        KbFont("Scheherazade New 700", "scheherazade_new_700.ttf"),
+        KbFont("Cairo 700", "cairo_700.ttf"),
+        KbFont("Cairo 900", "cairo_900.ttf"),
+        KbFont("Almarai 800", "almarai_800.ttf"),
+        KbFont("Tajawal 500", "tajawal_500.ttf"),
+        KbFont("Tajawal 900", "tajawal_900.ttf"),
+        KbFont("Vazirmatn 700", "vazirmatn_700.ttf"),
+        KbFont("Vazirmatn 900", "vazirmatn_900.ttf"),
+        KbFont("Changa 700", "changa_700.ttf"),
+        KbFont("El Messiri 700", "el_messiri_700.ttf"),
+        KbFont("Mirza 700", "mirza_700.ttf"),
+        KbFont("Markazi Text 700", "markazi_text_700.ttf"),
+        KbFont("Harmattan 700", "harmattan_700.ttf"),
+        KbFont("Lateef 700", "lateef_700.ttf"),
+        KbFont("Aref Ruqaa 700", "aref_ruqaa_700.ttf"),
+        KbFont("Reem Kufi 700", "reem_kufi_700.ttf"),
+        KbFont("Mada 700", "mada_700.ttf"),
+        KbFont("Lemonada 700", "lemonada_700.ttf"),
+        KbFont("Noto Kufi Arabic 700", "noto_kufi_arabic_700.ttf"),
+        KbFont("Noto Sans Arabic 700", "noto_sans_arabic_700.ttf"),
+        KbFont("Rubik 700", "rubik_700.ttf"),
+        KbFont("Inter", "inter.ttf"),
+        KbFont("Inter 700", "inter_700.ttf"),
+        KbFont("Roboto", "roboto.ttf"),
+        KbFont("Roboto 700", "roboto_700.ttf"),
+        KbFont("Open Sans", "open_sans.ttf"),
+        KbFont("Raleway 700", "raleway_700.ttf"),
+        KbFont("Work Sans 600", "work_sans_600.ttf"),
+        KbFont("Manrope 700", "manrope_700.ttf"),
+        KbFont("DM Sans 700", "dm_sans_700.ttf"),
+        KbFont("Outfit 700", "outfit_700.ttf"),
+        KbFont("Sora 700", "sora_700.ttf"),
+        KbFont("Space Grotesk 700", "space_grotesk_700.ttf"),
+        KbFont("Bebas Neue", "bebas_neue.ttf"),
+        KbFont("Anton", "anton.ttf"),
+        KbFont("Archivo 700", "archivo_700.ttf"),
+        KbFont("Mulish 700", "mulish_700.ttf"),
+        KbFont("Fira Sans 600", "fira_sans_600.ttf"),
+        KbFont("Ubuntu 700", "ubuntu_700.ttf"),
+        KbFont("Exo 2 700", "exo_2_700.ttf"),
+        KbFont("Cabin 700", "cabin_700.ttf"),
+        KbFont("Heebo 700", "heebo_700.ttf"),
+        KbFont("Jost 600", "jost_600.ttf"),
+        KbFont("Lexend 600", "lexend_600.ttf"),
+        KbFont("Bitter 700", "bitter_700.ttf"),
+        KbFont("Merriweather 700", "merriweather_700.ttf"),
+        KbFont("Lora 600", "lora_600.ttf"),
+        KbFont("Abril Fatface", "abril_fatface.ttf"),
+        KbFont("Righteous", "righteous.ttf"),
+        KbFont("Orbitron 700", "orbitron_700.ttf"),
+        KbFont("Audiowide", "audiowide.ttf"),
+        KbFont("Caveat 700", "caveat_700.ttf"),
+        KbFont("Amatic SC 700", "amatic_sc_700.ttf"),
+        KbFont("Great Vibes", "great_vibes.ttf"),
+        KbFont("Satisfy", "satisfy.ttf"),
+        KbFont("Kaushan Script", "kaushan_script.ttf"),
+        KbFont("Permanent Marker", "permanent_marker.ttf"),
+        KbFont("Indie Flower", "indie_flower.ttf")
     )
 
     private val cache = HashMap<String, Typeface>()
@@ -114,4 +189,30 @@ object Prefs {
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit().putInt("font", v).apply()
     fun setLang(ctx: Context, v: Int) =
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit().putInt("lang", v).apply()
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+    fun bool(ctx: Context, key: String, def: Boolean) = sp(ctx).getBoolean(key, def)
+    fun setBool(ctx: Context, key: String, v: Boolean) = sp(ctx).edit().putBoolean(key, v).apply()
+    fun int(ctx: Context, key: String, def: Int) = sp(ctx).getInt(key, def)
+    fun setInt(ctx: Context, key: String, v: Int) = sp(ctx).edit().putInt(key, v).apply()
+    // Clipboard history + learned words: stored only on this phone.
+    fun clips(ctx: Context): List<String> =
+        sp(ctx).getString("clips", "")!!.split("\u0001").filter { it.isNotEmpty() }
+    fun saveClip(ctx: Context, text: String) {
+        val t = text.trim()
+        if (t.isEmpty() || t.length > 2000) return
+        val list = (listOf(t) + clips(ctx).filter { it != t }).take(20)
+        sp(ctx).edit().putString("clips", list.joinToString("\u0001")).apply()
+    }
+    fun clearClips(ctx: Context) = sp(ctx).edit().remove("clips").apply()
+    fun learned(ctx: Context): Map<String, Int> =
+        sp(ctx).getString("learned", "")!!.split("\n").filter { it.contains("|") }
+            .associate { it.substringBeforeLast("|") to (it.substringAfterLast("|").toIntOrNull() ?: 1) }
+    fun learn(ctx: Context, word: String) {
+        if (word.length < 2) return
+        val m = learned(ctx).toMutableMap()
+        m[word] = (m[word] ?: 0) + 1
+        val top = m.entries.sortedByDescending { it.value }.take(200)
+        sp(ctx).edit().putString("learned", top.joinToString("\n") { it.key + "|" + it.value }).apply()
+    }
 }

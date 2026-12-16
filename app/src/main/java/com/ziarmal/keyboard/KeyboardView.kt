@@ -10,22 +10,39 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 
-/** Premium custom-drawn keyboard: gradient themes, rounded keys with
- *  shadows, press bubble, long-press alternates popup. */
+/** Premium custom-drawn keyboard v2.
+ *  Fixes vs v1: keys are re-laid-out whenever rows change (shift/language/
+ *  symbols/emoji actually switch), keys commit on touch-down (fast),
+ *  multi-touch typing works, toolbar + suggestion strip on top. */
 class KeyboardView(ctx: Context) : View(ctx) {
 
-    interface Listener { fun onKey(key: Key, text: String) }
+    interface Listener {
+        fun onKey(key: Key, text: String)
+        fun onReplaceLast(oldLength: Int, text: String)
+        fun onTool(tool: String)
+        fun onSuggestion(word: String)
+    }
     var listener: Listener? = null
 
     var theme: KbTheme = Themes.all[0]
+        set(value) { field = value; invalidate() }
     var typeface: Typeface = Typeface.DEFAULT
+        set(value) { field = value; invalidate() }
     var rows: List<List<Key>> = emptyList()
-        set(value) { field = value; requestLayout(); invalidate() }
+        set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var topLabel: String = "زیارمل کیبورډ"
+        set(value) { field = value; invalidate() }
+    var suggestions: List<String> = emptyList()
+        set(value) { field = value; invalidate() }
+    var keyHeightDp: Float = 56f
+        set(value) { field = value; dirty = true; requestLayout(); invalidate() }
+    var cornerDp: Float = 12f
+        set(value) { field = value; invalidate() }
+    var shiftState: Int = 0   // 0 off, 1 shift, 2 caps lock
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -33,33 +50,35 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private data class Placed(val key: Key, val rect: RectF)
     private var placed: List<Placed> = emptyList()
-    private var pressed: Placed? = null
-    private var longPressFired = false
+    private var dirty = true
+    private val pressedIds = HashMap<Int, Placed>()
     private var popup: List<String> = emptyList()
     private var popupRects: List<RectF> = emptyList()
     private var popupIndex = -1
+    private var popupFor: Placed? = null
     private var repeatRunnable: Runnable? = null
+    private var longPressRunnable: Runnable? = null
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
+    private val topH get() = dp(48f)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
-        val rowH = dp(56f)
-        val h = (dp(30f) + rows.size * rowH + dp(10f)).toInt()
+        val h = (topH + rows.size * dp(keyHeightDp) + dp(8f)).toInt()
         setMeasuredDimension(w, h)
     }
 
     private fun layoutKeys() {
+        if (width == 0) return
         val list = ArrayList<Placed>()
         val pad = dp(5f)
         val gap = dp(5f)
-        val top = dp(30f)
-        val rowH = dp(56f)
+        val rowH = dp(keyHeightDp)
         rows.forEachIndexed { r, row ->
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val avail = width - pad * 2 - gap * (row.size - 1)
             var x = pad
-            val y = top + r * rowH
+            val y = topH + r * rowH
             for (key in row) {
                 val kw = avail * key.weight / totalWeight
                 list.add(Placed(key, RectF(x, y + gap / 2, x + kw, y + rowH - gap / 2)))
@@ -67,53 +86,107 @@ class KeyboardView(ctx: Context) : View(ctx) {
             }
         }
         placed = list
+        dirty = false
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        layoutKeys()
+        dirty = true
+    }
+
+    // Toolbar buttons: clipboard, theme, font, settings
+    private data class ToolBtn(val id: String, val label: String, val rect: RectF)
+    private fun toolButtons(): List<ToolBtn> {
+        val size = dp(40f); val gap = dp(6f); val y = dp(4f)
+        val ids = listOf("clipboard" to "📋", "theme" to "🎨")
+        val right = listOf("font" to "Aa", "settings" to "⚙")
+        val out = ArrayList<ToolBtn>()
+        ids.forEachIndexed { i, (id, label) ->
+            val x = dp(6f) + i * (size + gap)
+            out.add(ToolBtn(id, label, RectF(x, y, x + size, y + size)))
+        }
+        right.forEachIndexed { i, (id, label) ->
+            val x = width - dp(6f) - (right.size - i) * size - (right.size - i - 1) * gap
+            out.add(ToolBtn(id, label, RectF(x, y, x + size, y + size)))
+        }
+        return out
+    }
+
+    private fun suggestionRects(): List<RectF> {
+        if (suggestions.isEmpty()) return emptyList()
+        val left = dp(6f) + 2 * (dp(40f) + dp(6f)) + dp(4f)
+        val right = width - dp(6f) - 2 * (dp(40f) + dp(6f)) - dp(4f)
+        val w = (right - left) / suggestions.size
+        return suggestions.indices.map { i ->
+            RectF(left + i * w + dp(3f), dp(6f), left + (i + 1) * w - dp(3f), dp(42f))
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (placed.isEmpty() && width > 0) layoutKeys()
-        // gradient background
+        if (dirty) layoutKeys()
         paint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP
+            0f, 0f, 0f, height.toFloat(), theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP
         )
         paint.style = Paint.Style.FILL
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
 
-        // top bar: brand + language
-        textPaint.typeface = typeface
-        textPaint.color = theme.accent
-        textPaint.textSize = dp(15f)
-        textPaint.isFakeBoldText = true
-        canvas.drawText("✦  $topLabel  ✦", width / 2f, dp(21f), textPaint)
-        textPaint.isFakeBoldText = false
+        // ---- toolbar ----
+        for (btn in toolButtons()) {
+            paint.color = theme.specialBg
+            canvas.drawRoundRect(btn.rect, dp(12f), dp(12f), paint)
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.color = theme.specialText
+            textPaint.textSize = dp(17f)
+            val ty = btn.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(btn.label, btn.rect.centerX(), ty, textPaint)
+        }
+        if (suggestions.isEmpty()) {
+            textPaint.typeface = typeface
+            textPaint.color = theme.accent
+            textPaint.textSize = dp(16f)
+            textPaint.isFakeBoldText = true
+            canvas.drawText("✦ $topLabel ✦", width / 2f, dp(31f), textPaint)
+            textPaint.isFakeBoldText = false
+        } else {
+            val rects = suggestionRects()
+            rects.forEachIndexed { i, rect ->
+                paint.color = theme.keyBg
+                canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                textPaint.typeface = typeface
+                textPaint.color = theme.keyText
+                textPaint.textSize = dp(17f)
+                val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(suggestions[i], rect.centerX(), ty, textPaint)
+            }
+        }
 
-        val radius = dp(12f)
+        // ---- keys ----
+        val radius = dp(cornerDp)
+        val pressedSet = pressedIds.values.toSet()
         for (p in placed) {
             val isSpecial = p.key.type != KeyType.CHAR
-            val isPressed = pressed === p
+            val isPressed = pressedSet.contains(p)
             val r = RectF(p.rect)
             if (isPressed) r.inset(dp(1.5f), dp(1.5f))
-            // shadow
             paint.color = Color.argb(70, 0, 0, 0)
-            canvas.drawRoundRect(RectF(r.left, r.top + dp(2.5f), r.right, r.bottom + dp(2.5f)), radius, radius, paint)
-            // key body (subtle vertical gradient)
-            val base = if (isSpecial) theme.specialBg else theme.keyBg
+            canvas.drawRoundRect(
+                RectF(r.left, r.top + dp(2.5f), r.right, r.bottom + dp(2.5f)), radius, radius, paint
+            )
+            val base = when {
+                p.key.type == KeyType.SHIFT && shiftState > 0 -> theme.accent
+                isSpecial -> theme.specialBg
+                else -> theme.keyBg
+            }
             paint.shader = LinearGradient(
                 0f, r.top, 0f, r.bottom,
-                lighten(base, if (isPressed) 0.85f else 1.12f),
-                darken(base, if (isPressed) 1.0f else 0.92f),
+                lighten(base, if (isPressed) 0.8f else 1.14f),
+                darken(base, if (isPressed) 1.0f else 0.9f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(r, radius, radius, paint)
             paint.shader = null
-            // accent underline for space key
             if (p.key.type == KeyType.SPACE) {
                 paint.color = theme.accent
                 val uw = r.width() * 0.35f
@@ -122,46 +195,72 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     dp(2f), dp(2f), paint
                 )
             }
-            // label
-            textPaint.color = if (isSpecial) theme.specialText else theme.keyText
+            // long-press hint dot
+            if (p.key.longPress.isNotEmpty()) {
+                paint.color = theme.accent
+                canvas.drawCircle(r.right - dp(7f), r.top + dp(7f), dp(2.2f), paint)
+            }
+            textPaint.typeface = typeface
+            textPaint.color =
+                if (p.key.type == KeyType.SHIFT && shiftState > 0) Color.WHITE
+                else if (isSpecial) theme.specialText else theme.keyText
+            val label = if (p.key.type == KeyType.SHIFT && shiftState == 2) "⇪" else p.key.label
             textPaint.textSize = when {
+                p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE -> dp(15f)
                 p.key.type == KeyType.SPACE -> dp(14f)
-                p.key.label.length > 2 -> dp(15f)
+                label.length > 2 -> dp(16f)
+                label.codePointCount(0, label.length) == 1 && label[0].code > 0xFFFF -> dp(24f)
                 else -> dp(21f)
             }
-            val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(p.key.label, r.centerX(), ty, textPaint)
-        }
-
-        // press preview bubble
-        pressed?.let { p ->
-            if (popup.isEmpty() && p.key.type == KeyType.CHAR && p.key.label.length == 1) {
-                val bw = dp(54f); val bh = dp(58f)
-                var left = p.rect.centerX() - bw / 2
-                left = left.coerceIn(dp(4f), width - bw - dp(4f))
-                val topB = (p.rect.top - bh - dp(6f)).coerceAtLeast(dp(32f))
-                val rect = RectF(left, topB, left + bw, topB + bh)
-                paint.color = Color.argb(90, 0, 0, 0)
-                canvas.drawRoundRect(RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(14f), dp(14f), paint)
-                paint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, theme.accent, darken(theme.accent, 0.8f), Shader.TileMode.CLAMP)
-                canvas.drawRoundRect(rect, dp(14f), dp(14f), paint)
-                paint.shader = null
-                textPaint.color = Color.WHITE
-                textPaint.textSize = dp(30f)
-                textPaint.isFakeBoldText = true
-                val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(p.key.label, rect.centerX(), ty, textPaint)
-                textPaint.isFakeBoldText = false
+            if (p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE) {
+                textPaint.textAlign = Paint.Align.LEFT
+                val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, r.left + dp(14f), ty, textPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+            } else {
+                val ty = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, r.centerX(), ty, textPaint)
             }
         }
 
-        // long-press alternates popup
+        // ---- press preview bubble ----
+        val lastPressed = pressedIds.values.lastOrNull()
+        if (lastPressed != null && popup.isEmpty() &&
+            lastPressed.key.type == KeyType.CHAR && lastPressed.key.label.length == 1
+        ) {
+            val bw = dp(56f); val bh = dp(60f)
+            var left = lastPressed.rect.centerX() - bw / 2
+            left = left.coerceIn(dp(4f), (width - bw - dp(4f)).coerceAtLeast(dp(4f)))
+            val topB = (lastPressed.rect.top - bh - dp(6f)).coerceAtLeast(dp(2f))
+            val rect = RectF(left, topB, left + bw, topB + bh)
+            paint.color = Color.argb(90, 0, 0, 0)
+            canvas.drawRoundRect(
+                RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(14f), dp(14f), paint
+            )
+            paint.shader = LinearGradient(
+                0f, rect.top, 0f, rect.bottom, theme.accent, darken(theme.accent, 0.8f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(rect, dp(14f), dp(14f), paint)
+            paint.shader = null
+            textPaint.typeface = typeface
+            textPaint.color = Color.WHITE
+            textPaint.textSize = dp(32f)
+            textPaint.isFakeBoldText = true
+            val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(lastPressed.key.label, rect.centerX(), ty, textPaint)
+            textPaint.isFakeBoldText = false
+        }
+
+        // ---- long-press alternates popup ----
         if (popup.isNotEmpty()) {
             popupRects.forEachIndexed { i, rect ->
                 paint.color = Color.argb(90, 0, 0, 0)
-                canvas.drawRoundRect(RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(12f), dp(12f), paint)
+                canvas.drawRoundRect(
+                    RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(12f), dp(12f), paint
+                )
                 paint.color = if (i == popupIndex) theme.accent else theme.keyBg
                 canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                textPaint.typeface = typeface
                 textPaint.color = if (i == popupIndex) Color.WHITE else theme.keyText
                 textPaint.textSize = dp(22f)
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -178,82 +277,110 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     private fun darken(color: Int, f: Float) = lighten(color, f)
 
-    private fun keyAt(x: Float, y: Float): Placed? =
-        placed.firstOrNull { it.rect.contains(x, y) }
-            ?: placed.minByOrNull { p ->
+    private fun keyAt(x: Float, y: Float): Placed? {
+        if (dirty) layoutKeys()
+        return placed.firstOrNull { it.rect.contains(x, y) }
+            ?: if (y > topH) placed.minByOrNull { p ->
                 val dx = x - p.rect.centerX(); val dy = y - p.rect.centerY()
                 dx * dx + dy * dy
-            }?.takeIf { y > dp(28f) }
-
-    private val longPressRunnable = Runnable {
-        val p = pressed ?: return@Runnable
-        if (p.key.type == KeyType.BACKSPACE) {
-            longPressFired = true
-            startRepeat(p)
-        } else if (p.key.longPress.isNotEmpty()) {
-            longPressFired = true
-            showPopup(p)
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            invalidate()
-        }
-    }
-
-    private fun startRepeat(p: Placed) {
-        val r = object : Runnable {
-            override fun run() {
-                listener?.onKey(p.key, "")
-                handler.postDelayed(this, 60)
-            }
-        }
-        repeatRunnable = r
-        handler.post(r)
+            } else null
     }
 
     private fun showPopup(p: Placed) {
         popup = p.key.longPress
-        val w = dp(48f); val h = dp(54f); val gap = dp(4f)
+        popupFor = p
+        val w = dp(50f); val h = dp(56f); val gap = dp(4f)
         val total = popup.size * w + (popup.size - 1) * gap
         var left = p.rect.centerX() - total / 2
         left = left.coerceIn(dp(4f), (width - total - dp(4f)).coerceAtLeast(dp(4f)))
-        val top = (p.rect.top - h - dp(8f)).coerceAtLeast(dp(32f))
+        val top = (p.rect.top - h - dp(8f)).coerceAtLeast(dp(2f))
         popupRects = popup.indices.map { i ->
             RectF(left + i * (w + gap), top, left + i * (w + gap) + w, top + h)
         }
         popupIndex = 0
     }
 
+    private fun cancelTimers() {
+        longPressRunnable?.let { handler.removeCallbacks(it) }
+        longPressRunnable = null
+        repeatRunnable?.let { handler.removeCallbacks(it) }
+        repeatRunnable = null
+    }
+
+    private fun pressDown(pointerId: Int, x: Float, y: Float) {
+        // toolbar / suggestions first
+        if (y < topH) {
+            toolButtons().firstOrNull { it.rect.contains(x, y) }?.let {
+                listener?.onTool(it.id); return
+            }
+            val rects = suggestionRects()
+            val idx = rects.indexOfFirst { it.contains(x, y) }
+            if (idx >= 0 && idx < suggestions.size) {
+                listener?.onSuggestion(suggestions[idx]); return
+            }
+            return
+        }
+        val p = keyAt(x, y) ?: return
+        if (p.key.type == KeyType.NONE) return
+        pressedIds[pointerId] = p
+        // Commit immediately on touch-down: fast, responsive typing.
+        listener?.onKey(p.key, p.key.output)
+        if (p.key.type == KeyType.BACKSPACE) {
+            val r = object : Runnable {
+                override fun run() {
+                    listener?.onKey(p.key, "")
+                    handler.postDelayed(this, 55)
+                }
+            }
+            repeatRunnable = r
+            handler.postDelayed(r, 380)
+        } else if (p.key.longPress.isNotEmpty()) {
+            val r = Runnable {
+                if (pressedIds[pointerId] == p) {
+                    showPopup(p)
+                    invalidate()
+                }
+            }
+            longPressRunnable = r
+            handler.postDelayed(r, 350)
+        }
+        invalidate()
+    }
+
+    private fun pressUp(pointerId: Int) {
+        val p = pressedIds.remove(pointerId)
+        if (popup.isNotEmpty() && popupFor != null && p == popupFor) {
+            if (popupIndex in popup.indices) {
+                // The base char was already committed on touch-down; replace it.
+                listener?.onReplaceLast(p.key.output.length, popup[popupIndex])
+            }
+            popup = emptyList(); popupRects = emptyList(); popupIndex = -1; popupFor = null
+        }
+        if (pressedIds.isEmpty()) cancelTimers()
+        invalidate()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val p = keyAt(event.x, event.y) ?: return true
-                pressed = p
-                longPressFired = false
-                popup = emptyList(); popupRects = emptyList(); popupIndex = -1
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                handler.postDelayed(longPressRunnable, 380)
-                invalidate()
+            MotionEvent.ACTION_DOWN -> pressDown(event.getPointerId(0), event.x, event.y)
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = event.actionIndex
+                pressDown(event.getPointerId(i), event.getX(i), event.getY(i))
             }
             MotionEvent.ACTION_MOVE -> {
                 if (popup.isNotEmpty()) {
-                    val idx = popupRects.indexOfFirst { event.x >= it.left - dp(6f) && event.x <= it.right + dp(6f) }
+                    val idx = popupRects.indexOfFirst {
+                        event.x >= it.left - dp(8f) && event.x <= it.right + dp(8f)
+                    }
                     if (idx >= 0 && idx != popupIndex) { popupIndex = idx; invalidate() }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(longPressRunnable)
-                repeatRunnable?.let { handler.removeCallbacks(it) }
-                repeatRunnable = null
-                val p = pressed
-                if (event.actionMasked == MotionEvent.ACTION_UP && p != null) {
-                    when {
-                        popup.isNotEmpty() && popupIndex in popup.indices ->
-                            listener?.onKey(p.key, popup[popupIndex])
-                        longPressFired && p.key.type == KeyType.BACKSPACE -> { /* already repeated */ }
-                        else -> listener?.onKey(p.key, p.key.output)
-                    }
-                }
-                pressed = null
-                popup = emptyList(); popupRects = emptyList(); popupIndex = -1
+            MotionEvent.ACTION_POINTER_UP -> pressUp(event.getPointerId(event.actionIndex))
+            MotionEvent.ACTION_UP -> pressUp(event.getPointerId(0))
+            MotionEvent.ACTION_CANCEL -> {
+                pressedIds.clear()
+                popup = emptyList(); popupRects = emptyList(); popupIndex = -1; popupFor = null
+                cancelTimers()
                 invalidate()
             }
         }
