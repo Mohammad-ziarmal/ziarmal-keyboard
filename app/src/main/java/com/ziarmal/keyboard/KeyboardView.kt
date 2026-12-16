@@ -106,7 +106,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private data class ToolBtn(val id: String, val label: String, val rect: RectF)
     private fun toolButtons(): List<ToolBtn> {
         val size = dp(40f); val gap = dp(6f); val y = dp(4f)
-        val left = listOf("emoji" to "😀", "theme" to "👕")
+        val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦")
         val right = listOf("clipboard" to "📋", "settings" to "⚙")
         val out = ArrayList<ToolBtn>()
         left.forEachIndexed { i, (id, label) ->
@@ -122,10 +122,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     /** Centre language pill; tapping it switches Pashto -> Dari -> English. */
     private fun langPillRect(): RectF {
-        val side = dp(6f) + 2 * (dp(40f) + dp(6f)) + dp(6f)
-        val w = (width - side * 2).coerceAtLeast(dp(70f))
-        val left = (width - w) / 2f
-        return RectF(left, dp(6f), left + w, dp(42f))
+        val leftEnd = dp(6f) + 3 * (dp(40f) + dp(6f)) + dp(2f)
+        val rightStart = width - dp(6f) - 2 * (dp(40f) + dp(6f))
+        val w = (rightStart - leftEnd).coerceAtLeast(dp(56f))
+        return RectF(leftEnd, dp(6f), leftEnd + w, dp(42f))
     }
 
     private fun suggestionRects(): List<RectF> {
@@ -241,6 +241,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 else if (isSpecial) theme.specialText else theme.keyText
             val label = if (p.key.type == KeyType.SHIFT && shiftState == 2) "⇪" else p.key.label
             textPaint.textSize = when {
+                p.key.type == KeyType.POINT_DESIGN && label.length > 14 -> dp(13f)
+                p.key.type == KeyType.STYLE -> dp(16f)
                 p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE -> dp(15f)
                 p.key.type == KeyType.SPACE -> dp(14f)
                 label.length > 2 -> dp(16f)

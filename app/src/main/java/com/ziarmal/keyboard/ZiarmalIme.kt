@@ -21,9 +21,13 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private var lang = 0          // 0 Pashto, 1 Dari, 2 English
     private var shiftState = 0    // 0 off, 1 one-shot shift, 2 caps lock
     private var lastShiftTap = 0L
-    private var mode = 0          // 0 letters, 1 symbols, 2 emoji, 3 clipboard
+    private var mode = 0          // 0 letters, 1 symbols, 2 emoji, 3 clipboard, 4 panel
     private var emojiPage = 0
     private var symbolPage = 0
+    private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه
+    private var pointPage = 0
+    private var activePoint = -1  // point frame currently open, -1 = none
+    private var fancyStyle = 0
     private var clipboard: ClipboardManager? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -86,7 +90,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             0 -> 4f; 2 -> 26f; else -> 12f
         }
         view.shiftState = shiftState
-        view.topLabel = "زیارمل کیبورډ"
+        view.topLabel = if (activePoint >= 0)
+            "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
+        else "زیارمل کیبورډ"
         view.langLabel = Layouts.langShort[lang]
         view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
         val numbers = Prefs.bool(this, "number_row", true)
@@ -94,6 +100,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             1 -> Layouts.symbols(symbolPage)
             2 -> Layouts.emoji(emojiPage)
             3 -> Layouts.clipboard(Prefs.clips(this))
+            4 -> Layouts.panel(panelTab, pointPage, activePoint, fancyStyle)
             else -> when (lang) {
                 0 -> Layouts.pashto(shiftState > 0, numbers)
                 1 -> Layouts.dari(shiftState > 0, numbers)
@@ -174,6 +181,18 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 Prefs.setFont(this, next)
                 refresh()
             }
+            "points" -> {
+                if (activePoint >= 0 && mode != 4) {
+                    // Tap ✦ while a frame is open: insert closing divider.
+                    val d = Layouts.pointDesigns[activePoint]
+                    currentInputConnection?.commitText(d.close, 1)
+                    activePoint = -1
+                    refresh()
+                } else {
+                    mode = if (mode == 4) 0 else 4
+                    refresh()
+                }
+            }
             "emoji" -> {
                 mode = if (mode == 2) 0 else 2
                 refresh()
@@ -201,7 +220,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         val ic = currentInputConnection
         when (key.type) {
             KeyType.CHAR -> {
-                if (ic != null && text.isNotEmpty()) ic.commitText(text, 1)
+                if (ic != null && text.isNotEmpty()) {
+                    ic.commitText(Fancy.transform(fancyStyle, text), 1)
+                }
                 if (shiftState == 1 && mode == 0) {
                     shiftState = 0
                     refresh()
@@ -229,6 +250,12 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 }
             }
             KeyType.ENTER -> {
+                if (activePoint >= 0 && ic != null) {
+                    // Inside a point frame: new line keeps the side decoration.
+                    ic.commitText("\n" + Layouts.pointDesigns[activePoint].side, 1)
+                    updateSuggestions()
+                    return
+                }
                 val info = currentInputEditorInfo
                 val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
                     ?: EditorInfo.IME_ACTION_NONE
@@ -276,6 +303,50 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             KeyType.WORDS -> {
                 // «کلمات» key: turn word suggestions on/off.
                 Prefs.setBool(this, "suggestions", !Prefs.bool(this, "suggestions", true))
+                refresh()
+            }
+            KeyType.POINTS -> { mode = 4; refresh() }
+            KeyType.PANEL_TAB -> {
+                panelTab = text.toIntOrNull() ?: 0
+                refresh()
+            }
+            KeyType.POINT_PAGE -> {
+                val delta = text.toIntOrNull() ?: 0
+                pointPage = (pointPage + delta).coerceIn(0, Layouts.pointPageCount - 1)
+                refresh()
+            }
+            KeyType.POINT_DESIGN -> {
+                val idx = text.toIntOrNull() ?: -1
+                if (idx in Layouts.pointDesigns.indices) {
+                    // Close any frame already open, then open the chosen design:
+                    // typing now happens inside this point style.
+                    if (activePoint >= 0) {
+                        ic?.commitText(Layouts.pointDesigns[activePoint].close + "\n", 1)
+                    }
+                    activePoint = idx
+                    ic?.commitText(Layouts.pointDesigns[idx].open, 1)
+                    mode = 0
+                    refresh()
+                }
+            }
+            KeyType.POINT_CLOSE -> {
+                if (activePoint >= 0) {
+                    ic?.commitText(Layouts.pointDesigns[activePoint].close, 1)
+                    activePoint = -1
+                }
+                mode = 0
+                refresh()
+            }
+            KeyType.STYLE -> {
+                fancyStyle = text.toIntOrNull() ?: 0
+                mode = 0
+                refresh()
+            }
+            KeyType.LANG_SET -> {
+                lang = (text.toIntOrNull() ?: 0).coerceIn(0, 2)
+                Prefs.setLang(this, lang)
+                shiftState = 0
+                mode = 0
                 refresh()
             }
             KeyType.NONE -> { /* empty clipboard message */ }

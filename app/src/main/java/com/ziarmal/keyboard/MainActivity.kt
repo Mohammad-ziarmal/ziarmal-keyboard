@@ -125,14 +125,25 @@ class MainActivity : Activity() {
         }
         header.addView(logo)
         header.addView(title("زیارمل کیبورډ", 30f, c("#FFD166")))
-        header.addView(body("پښتو • دری • English\nډیزاینونه او فونټونه ستا په خوښه"))
+        header.addView(body("پښتو • دری • English\nمکمل توري • پواینټونه • ډیزاینونه • فونټونه"))
         header.addView(body("جوړوونکی: Mohammad Ziarmal", c("#FFD166")))
         root.addView(header)
+
+        // ---------- Feature cards ----------
+        val feat = card("#172554", "#020617")
+        feat.addView(title("✦ ځانګړتياوي ✦", 21f, c("#FACC15")))
+        feat.addView(body("⌨ مکمل پښتو او دري توري — ټول توري په کیبورډ کي"))
+        feat.addView(body("✦ پواینټونه — ډیزاین وټاکه، لیکنه په هغه ډیزاین کي کېږي"))
+        feat.addView(body("▲ شکلونه او حرکتونه ( ً ٌ ٍ َ ُ ِ ّ ْ )"))
+        feat.addView(body("🎨 ۳۰ ډیزاینونه • Aa ۱۰۳ فونټونه • سټایلونه"))
+        feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
+        feat.addView(body("🔒 انټرنیټ نه کاروي — لیکنه دي ستا په موبایل کي پاته کېږي", c("#A7F3D0")))
+        root.addView(feat)
 
         // ---------- Enable steps ----------
         val steps = card("#0E3B2E", "#06231B")
         steps.addView(title("کیبورډ چالان کړه", 21f, c("#A7F3D0")))
-        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه."))
+        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه.\n✦ پواینټونه: په کیبورډ کي ✦ ووهه، یو ډیزاین وټاکه، لیکنه به په هغه ډیزاین کي سي؛ بندولو لپاره بیا ✦ ووهه."))
         steps.addView(bigButton("۱ ـ کیبورډ چالان کړه", "#059669", "#065F46") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
@@ -167,13 +178,18 @@ class MainActivity : Activity() {
         var previewMode = 0
         var previewSymbolPage = 0
         var previewEmojiPage = 0
+        var previewPanelTab = 0
+        var previewPointPage = 0
+        var previewActivePoint = -1
+        var previewFancy = 0
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
             preview.typeface = Fonts.load(this, Prefs.font(this))
             preview.keyHeightDp = when (Prefs.int(this, "key_height", 1)) { 0 -> 50f; 2 -> 64f; else -> 56f }
             preview.cornerDp = when (Prefs.int(this, "key_shape", 1)) { 0 -> 4f; 2 -> 26f; else -> 12f }
             preview.shiftState = previewShift
-            preview.topLabel = "زیارمل کیبورډ"
+            preview.topLabel = if (previewActivePoint >= 0)
+                "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه" else "زیارمل کیبورډ"
             preview.langLabel = Layouts.langShort[previewLang]
             preview.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
             val numbers = Prefs.bool(this, "number_row", true)
@@ -181,6 +197,7 @@ class MainActivity : Activity() {
                 1 -> Layouts.symbols(previewSymbolPage)
                 2 -> Layouts.emoji(previewEmojiPage)
                 3 -> Layouts.clipboard(Prefs.clips(this))
+                4 -> Layouts.panel(previewPanelTab, previewPointPage, previewActivePoint, previewFancy)
                 else -> when (previewLang) {
                     0 -> Layouts.pashto(previewShift > 0, numbers)
                     1 -> Layouts.dari(previewShift > 0, numbers)
@@ -192,12 +209,15 @@ class MainActivity : Activity() {
             override fun onKey(key: Key, text: String) {
                 when (key.type) {
                     KeyType.CHAR, KeyType.CLIP -> {
-                        test.append(text)
+                        test.append(if (key.type == KeyType.CHAR) Fancy.transform(previewFancy, text) else text)
                         if (previewShift == 1) { previewShift = 0; refreshPreview() }
                         if (key.type == KeyType.CLIP) { previewMode = 0; refreshPreview() }
                     }
                     KeyType.SPACE -> test.append(" ")
-                    KeyType.ENTER -> test.append("\n")
+                    KeyType.ENTER -> test.append(
+                        if (previewActivePoint >= 0)
+                            "\n" + Layouts.pointDesigns[previewActivePoint].side else "\n"
+                    )
                     KeyType.BACKSPACE -> {
                         val t = test.text.toString()
                         if (t.isNotEmpty()) {
@@ -233,6 +253,40 @@ class MainActivity : Activity() {
                         refreshPreview()
                     }
                     KeyType.CLEAR_CLIP -> { Prefs.clearClips(this@MainActivity); refreshPreview() }
+                    KeyType.POINTS -> { previewMode = 4; refreshPreview() }
+                    KeyType.PANEL_TAB -> { previewPanelTab = text.toIntOrNull() ?: 0; refreshPreview() }
+                    KeyType.POINT_PAGE -> {
+                        previewPointPage = (previewPointPage + (text.toIntOrNull() ?: 0))
+                            .coerceIn(0, Layouts.pointPageCount - 1)
+                        refreshPreview()
+                    }
+                    KeyType.POINT_DESIGN -> {
+                        val idx = text.toIntOrNull() ?: -1
+                        if (idx in Layouts.pointDesigns.indices) {
+                            if (previewActivePoint >= 0) {
+                                test.append(Layouts.pointDesigns[previewActivePoint].close + "\n")
+                            }
+                            previewActivePoint = idx
+                            test.append(Layouts.pointDesigns[idx].open)
+                            previewMode = 0
+                            refreshPreview()
+                        }
+                    }
+                    KeyType.POINT_CLOSE -> {
+                        if (previewActivePoint >= 0) {
+                            test.append(Layouts.pointDesigns[previewActivePoint].close)
+                            previewActivePoint = -1
+                        }
+                        previewMode = 0
+                        refreshPreview()
+                    }
+                    KeyType.STYLE -> { previewFancy = text.toIntOrNull() ?: 0; previewMode = 0; refreshPreview() }
+                    KeyType.LANG_SET -> {
+                        previewLang = (text.toIntOrNull() ?: 0).coerceIn(0, 2)
+                        Prefs.setLang(this@MainActivity, previewLang)
+                        previewMode = 0
+                        refreshPreview()
+                    }
                     KeyType.NONE -> {}
                 }
                 val cur = test.text.toString().takeLastWhile { it.isLetter() }
@@ -256,6 +310,16 @@ class MainActivity : Activity() {
                     "font" -> {
                         Prefs.setFont(this@MainActivity, (Prefs.font(this@MainActivity) + 1) % Fonts.all.size)
                         refreshPreview()
+                    }
+                    "points" -> {
+                        if (previewActivePoint >= 0 && previewMode != 4) {
+                            test.append(Layouts.pointDesigns[previewActivePoint].close)
+                            previewActivePoint = -1
+                            refreshPreview()
+                        } else {
+                            previewMode = if (previewMode == 4) 0 else 4
+                            refreshPreview()
+                        }
                     }
                     "emoji" -> { previewMode = if (previewMode == 2) 0 else 2; refreshPreview() }
                     "lang" -> {
