@@ -349,7 +349,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun pressUp(pointerId: Int) {
         val p = pressedIds.remove(pointerId)
-        if (popup.isNotEmpty() && popupFor != null && p == popupFor) {
+        if (popup.isNotEmpty() && p != null && p == popupFor) {
             if (popupIndex in popup.indices) {
                 // The base char was already committed on touch-down; replace it.
                 listener?.onReplaceLast(p.key.output.length, popup[popupIndex])
