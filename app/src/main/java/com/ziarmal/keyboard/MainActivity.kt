@@ -476,17 +476,22 @@ class MainActivity : Activity() {
             if (bmp != null) {
                 photoThumb.setImageBitmap(bmp)
                 photoThumb.visibility = View.VISIBLE
-                photoState.text = "✓ عکس چالان دی — په پورته کیبورډ کي یې وګوره"
+                photoState.text = if (BgPhoto.usingProfile(this)) "✓ ستا پروفایل عکس چالان دی — د تورو شاته دی" else "✓ عکس چالان دی — په پورته کیبورډ کي یې وګوره"
             } else {
                 photoThumb.setImageBitmap(null)
                 photoThumb.visibility = View.GONE
-                photoState.text = "اوس عکس نشته — لاندي تڼۍ ووهه او له ګالري څخه خپل عکس وټاکه"
+                photoState.text = "اوس عکس بند دی — پروفایل عکس واچوه یا له ګالري څخه بل وټاکه"
             }
             dimLabel.text = "🌑 تیاره کول: ${Prefs.int(this, "bg_dim", 45)}٪ — ډيره تیاره، توري ښه ښکاري"
             blurLabel.text = "💧 نرمول (بلر): ${Prefs.int(this, "bg_blur", 0)}"
             val fits = listOf("ډک کړه (پرې کوي)", "ټول عکس وښیه", "وغځوه")
             fitBtn.text = "🖼 د عکس بڼه : " + fits[Prefs.int(this, "bg_fit", 0).coerceIn(0, 2)]
         }
+        photoCard.addView(bigButton("👤 زما پروفایل عکس واچوه", "#0369A1", "#0A3A5C") {
+            BgPhoto.useProfile(this)
+            Toast.makeText(this, "پروفایل عکس دي شالید سو 👤", Toast.LENGTH_SHORT).show()
+            refreshPhotoCard(); refreshPreview()
+        })
         photoCard.addView(bigButton("🖼 له ګالري څخه عکس وټاکه", "#059669", "#065F46") {
             val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                 type = "image/*"

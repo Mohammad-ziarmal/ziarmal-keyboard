@@ -23,8 +23,20 @@ object BgPhoto {
 
     fun remove(ctx: Context) {
         try { file(ctx).delete() } catch (e: Exception) { /* ignore */ }
+        // Also hide the built-in profile photo until he picks one again.
+        Prefs.setBool(ctx, "bg_off", true)
         cached = null; cachedStamp = 0L; cachedBlur = -1
     }
+
+    /** Put Mohammad's own profile photo (built into the app) back on. */
+    fun useProfile(ctx: Context) {
+        try { file(ctx).delete() } catch (e: Exception) { /* ignore */ }
+        Prefs.setBool(ctx, "bg_off", false)
+        cached = null; cachedStamp = 0L; cachedBlur = -1
+    }
+
+    fun usingProfile(ctx: Context): Boolean =
+        !exists(ctx) && !Prefs.bool(ctx, "bg_off", false)
 
     /** Copy the gallery photo in, upright (EXIF), downscaled to max 1440px. */
     fun save(ctx: Context, uri: Uri): Boolean {
@@ -68,6 +80,7 @@ object BgPhoto {
                 bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
             }
             bmp.recycle()
+            Prefs.setBool(ctx, "bg_off", false)
             cached = null; cachedStamp = 0L; cachedBlur = -1
             true
         } catch (e: Exception) {
@@ -78,18 +91,24 @@ object BgPhoto {
     /** Load (cached) at keyboard size; blur 0..10 softens it behind letters. */
     fun load(ctx: Context, blur: Int): Bitmap? {
         val f = file(ctx)
-        if (!exists(ctx)) return null
-        val stamp = f.lastModified() * 31 + f.length()
+        if (Prefs.bool(ctx, "bg_off", false)) return null
+        // Default: Mohammad's profile photo, built into the app, behind
+        // the letters. A gallery pick replaces it; remove hides both.
+        val stamp = if (exists(ctx)) f.lastModified() * 31 + f.length() else -7L
         if (cached != null && cachedStamp == stamp && cachedBlur == blur) return cached
         val bmp = try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.absolutePath, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 1080) sample *= 2
-            BitmapFactory.decodeFile(
-                f.absolutePath,
-                BitmapFactory.Options().apply { inSampleSize = sample }
-            )
+            if (exists(ctx)) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 1080) sample *= 2
+                BitmapFactory.decodeFile(
+                    f.absolutePath,
+                    BitmapFactory.Options().apply { inSampleSize = sample }
+                )
+            } else {
+                ctx.assets.open("profile_bg.jpg").use { BitmapFactory.decodeStream(it) }
+            }
         } catch (e: Exception) {
             null
         } ?: return null
