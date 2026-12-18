@@ -19,11 +19,30 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
 /** Settings + maker page: premium gradient cards, theme/font pickers. */
 class MainActivity : Activity() {
+
+    private var onPhotoPicked: (() -> Unit)? = null
+
+    @Deprecated("picker result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 61 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                if (BgPhoto.save(this, uri)) {
+                    Toast.makeText(this, "عکس شالید سو 🖼", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "عکس ونه لوستل سو، بل عکس وازمایه", Toast.LENGTH_LONG).show()
+                }
+                onPhotoPicked?.invoke()
+            }
+        }
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun c(hex: String) = Color.parseColor(hex)
@@ -140,6 +159,7 @@ class MainActivity : Activity() {
         feat.addView(body("font سټایلونه — فونټ وټاکه، لیکنه په هماغه ډیزاین کېږي"))
         feat.addView(body("🕌 اسلامي کلمات — په یوه ټک ماشاء الله، سبحان الله، السلام علیکم…"))
         feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
+        feat.addView(body("🖼 خپل عکس شالید — خپل عکس د تورو شاته راوله"))
         feat.addView(body("🔒 انټرنیټ نه کاروي — لیکنه دي ستا په موبایل کي پاته کېږي", c("#A7F3D0")))
         root.addView(feat)
 
@@ -190,6 +210,9 @@ class MainActivity : Activity() {
         var previewLastLen = 0
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
+            preview.bgBitmap = BgPhoto.load(this, Prefs.int(this, "bg_blur", 0).coerceIn(0, 10))
+            preview.bgDim = Prefs.int(this, "bg_dim", 45).coerceIn(0, 80)
+            preview.bgFit = Prefs.int(this, "bg_fit", 0).coerceIn(0, 2)
             preview.typeface = Fonts.load(this, Prefs.font(this))
             preview.keyHeightDp = when (Prefs.int(this, "key_height", 1)) { 0 -> 50f; 2 -> 64f; else -> 56f }
             preview.cornerDp = when (Prefs.int(this, "key_shape", 1)) { 0 -> 4f; 2 -> 26f; else -> 12f }
@@ -430,6 +453,92 @@ class MainActivity : Activity() {
         choiceRow("↕ د تڼیو لوړوالی", "key_height", listOf("کوچنی", "منځنی", "لوی"))
         choiceRow("⬜ د تڼیو بڼه", "key_shape", listOf("څلورکونجه", "ګردي", "اوږدې ګردي"))
 
+
+        // ---------- Own photo background (v6) ----------
+        val photoCard = card("#123B2F", "#071F18")
+        photoCard.addView(title("🖼 خپل عکس شالید", 21f, c("#A7F3D0")))
+        photoCard.addView(body("خپل عکس د کیبورډ د تورو شاته راوله.\nعکس یوازي ستا په موبایل کي پاته کېږي، انټرنیټ ته نه ځي."))
+        val photoThumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setMargins(0, dp(10), 0, dp(4))
+            }
+        }
+        photoCard.addView(photoThumb)
+        val photoState = body("")
+        photoCard.addView(photoState)
+        val dimLabel = body("")
+        val blurLabel = body("")
+        lateinit var fitBtn: Button
+        fun refreshPhotoCard() {
+            val bmp = BgPhoto.load(this, 0)
+            if (bmp != null) {
+                photoThumb.setImageBitmap(bmp)
+                photoThumb.visibility = View.VISIBLE
+                photoState.text = "✓ عکس چالان دی — په پورته کیبورډ کي یې وګوره"
+            } else {
+                photoThumb.setImageBitmap(null)
+                photoThumb.visibility = View.GONE
+                photoState.text = "اوس عکس نشته — لاندي تڼۍ ووهه او له ګالري څخه خپل عکس وټاکه"
+            }
+            dimLabel.text = "🌑 تیاره کول: ${Prefs.int(this, "bg_dim", 45)}٪ — ډيره تیاره، توري ښه ښکاري"
+            blurLabel.text = "💧 نرمول (بلر): ${Prefs.int(this, "bg_blur", 0)}"
+            val fits = listOf("ډک کړه (پرې کوي)", "ټول عکس وښیه", "وغځوه")
+            fitBtn.text = "🖼 د عکس بڼه : " + fits[Prefs.int(this, "bg_fit", 0).coerceIn(0, 2)]
+        }
+        photoCard.addView(bigButton("🖼 له ګالري څخه عکس وټاکه", "#059669", "#065F46") {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent.createChooser(intent, "عکس وټاکه"), 61)
+            } catch (e: Exception) {
+                Toast.makeText(this, "ګالري خلاصه نه سوه", Toast.LENGTH_LONG).show()
+            }
+        })
+        photoCard.addView(dimLabel)
+        photoCard.addView(SeekBar(this).apply {
+            max = 80
+            progress = Prefs.int(this@MainActivity, "bg_dim", 45).coerceIn(0, 80)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, v: Int, fromUser: Boolean) {
+                    Prefs.setInt(this@MainActivity, "bg_dim", v)
+                    refreshPhotoCard(); refreshPreview()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
+        photoCard.addView(blurLabel)
+        photoCard.addView(SeekBar(this).apply {
+            max = 10
+            progress = Prefs.int(this@MainActivity, "bg_blur", 0).coerceIn(0, 10)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, v: Int, fromUser: Boolean) {
+                    Prefs.setInt(this@MainActivity, "bg_blur", v)
+                    refreshPhotoCard(); refreshPreview()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
+        fitBtn = bigButton("", "#0369A1", "#0A3A5C") {
+            Prefs.setInt(this, "bg_fit", (Prefs.int(this, "bg_fit", 0) + 1) % 3)
+            refreshPhotoCard(); refreshPreview()
+        }
+        photoCard.addView(fitBtn)
+        photoCard.addView(bigButton("🗑 عکس لرې کړه", "#991B1B", "#5F1414") {
+            BgPhoto.remove(this)
+            Toast.makeText(this, "عکس لرې سو", Toast.LENGTH_SHORT).show()
+            refreshPhotoCard(); refreshPreview()
+        })
+        onPhotoPicked = { refreshPhotoCard(); refreshPreview() }
+        refreshPhotoCard()
+        root.addView(photoCard)
+
         // ---------- Themes ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
@@ -542,7 +651,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 5.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 6.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {

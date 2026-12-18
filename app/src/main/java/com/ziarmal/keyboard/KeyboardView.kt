@@ -1,6 +1,7 @@
 package com.ziarmal.keyboard
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -48,6 +49,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var cornerDp: Float = 12f
         set(value) { field = value; invalidate() }
     var shiftState: Int = 0   // 0 off, 1 shift, 2 caps lock
+        set(value) { field = value; invalidate() }
+    /** v6: Mohammad's own photo behind the letters (null = theme gradient). */
+    var bgBitmap: Bitmap? = null
+        set(value) { field = value; invalidate() }
+    var bgDim: Int = 45        // 0..80 dark overlay so letters stay readable
+        set(value) { field = value; invalidate() }
+    var bgFit: Int = 0         // 0 fill (crop), 1 whole photo, 2 stretch
         set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -147,10 +155,33 @@ class KeyboardView(ctx: Context) : View(ctx) {
         paint.style = Paint.Style.FILL
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
+        // ---- own photo background, behind the letters ----
+        bgBitmap?.let { bmp ->
+            val bw = bmp.width.toFloat(); val bh = bmp.height.toFloat()
+            val dst = when (bgFit) {
+                1 -> { // whole photo, centred
+                    val scale = minOf(width / bw, height / bh)
+                    val dw = bw * scale; val dh = bh * scale
+                    RectF((width - dw) / 2, (height - dh) / 2, (width + dw) / 2, (height + dh) / 2)
+                }
+                2 -> RectF(0f, 0f, width.toFloat(), height.toFloat())
+                else -> { // fill: centre-crop like a wallpaper
+                    val scale = maxOf(width / bw, height / bh)
+                    val dw = bw * scale; val dh = bh * scale
+                    RectF((width - dw) / 2, (height - dh) / 2, (width + dw) / 2, (height + dh) / 2)
+                }
+            }
+            paint.alpha = 255
+            canvas.drawBitmap(bmp, null, dst, paint)
+            // dim overlay so the letters stay clear over any photo
+            paint.color = Color.argb((bgDim.coerceIn(0, 80) * 255 / 100), 0, 0, 0)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            paint.alpha = 255
+        }
 
         // ---- toolbar: 😀 👕 [language] 📋 ⚙ ----
         for (btn in toolButtons()) {
-            paint.color = theme.specialBg
+            paint.color = translucent(theme.specialBg, 175)
             canvas.drawRoundRect(btn.rect, dp(12f), dp(12f), paint)
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.color = theme.specialText
@@ -186,7 +217,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             } else {
                 val rects = suggestionRects()
                 rects.forEachIndexed { i, rect ->
-                    paint.color = theme.keyBg
+                    paint.color = translucent(theme.keyBg, 165)
                     canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
                     textPaint.typeface = typeface
                     textPaint.color = theme.keyText
@@ -214,10 +245,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 isSpecial -> theme.specialBg
                 else -> theme.keyBg
             }
+            val keyAlpha = if (bgBitmap != null && !isPressed) 158 else 255
             paint.shader = LinearGradient(
                 0f, r.top, 0f, r.bottom,
-                lighten(base, if (isPressed) 0.8f else 1.14f),
-                darken(base, if (isPressed) 1.0f else 0.9f),
+                translucent(lighten(base, if (isPressed) 0.8f else 1.14f), keyAlpha),
+                translucent(darken(base, if (isPressed) 1.0f else 0.9f), keyAlpha),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(r, radius, radius, paint)
@@ -320,8 +352,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val r = (Color.red(color) * f).toInt().coerceIn(0, 255)
         val g = (Color.green(color) * f).toInt().coerceIn(0, 255)
         val b = (Color.blue(color) * f).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
+        return Color.argb(Color.alpha(color), r, g, b)
     }
+    /** With a photo background, key faces go translucent so the photo
+     *  shows through behind the letters; text itself stays solid. */
+    private fun translucent(color: Int, alpha: Int): Int =
+        if (bgBitmap == null) color
+        else Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
     private fun darken(color: Int, f: Float) = lighten(color, f)
 
     private fun keyAt(x: Float, y: Float): Placed? {

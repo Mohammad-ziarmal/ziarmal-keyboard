@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard v5.
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v6.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
@@ -89,6 +89,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private fun refresh() {
         val view = kb ?: return
         view.theme = Themes.all[Prefs.theme(this)]
+        view.bgBitmap = BgPhoto.load(this, Prefs.int(this, "bg_blur", 0).coerceIn(0, 10))
+        view.bgDim = Prefs.int(this, "bg_dim", 45).coerceIn(0, 80)
+        view.bgFit = Prefs.int(this, "bg_fit", 0).coerceIn(0, 2)
         view.typeface = Fonts.load(this, Prefs.font(this))
         view.keyHeightDp = when (Prefs.int(this, "key_height", 1)) {
             0 -> 50f; 2 -> 64f; else -> 56f
