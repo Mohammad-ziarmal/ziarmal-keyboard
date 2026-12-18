@@ -3,7 +3,7 @@ package com.ziarmal.keyboard
 enum class KeyType {
     CHAR, SHIFT, BACKSPACE, SPACE, ENTER, LANG, SYMBOLS, SYMBOLS_NEXT,
     LETTERS, EMOJI, EMOJI_NEXT, CLIP, CLEAR_CLIP, FONT, WORDS,
-    POINTS, PANEL_TAB, POINT_DESIGN, POINT_CLOSE, POINT_PAGE, STYLE, STYLE_PAGE, LANG_SET, NONE
+    POINTS, PANEL_TAB, POINT_DESIGN, POINT_CLOSE, POINT_PAGE, STYLE, STYLE_PAGE, LANG_SET, PHRASE, NONE
 }
 
 data class Key(
@@ -327,7 +327,10 @@ object Layouts {
     private fun panelTabs(active: Int): List<Key> {
         fun tab(label: String, idx: Int) =
             Key(if (idx == active) "● $label" else label, idx.toString(), KeyType.PANEL_TAB, 1f)
-        return row(tab("پواینټونه", 0), tab("شکلونه", 1), tab("حرکتونه", 2), tab("سټایلونه", 3))
+        return row(
+            tab("پواینټونه", 0), tab("شکلونه", 1), tab("حرکتونه", 2),
+            tab("سټایلونه", 3), tab("اسلامي کلمات", 4)
+        )
     }
 
     private fun panelBottom(): List<Key> = row(
@@ -341,7 +344,7 @@ object Layouts {
     )
 
     /**
-     * Panel with 4 tabs: پواینټونه / شکلونه / حرکتونه / سټایلونه.
+     * Panel with 5 tabs: پواینټونه / شکلونه / حرکتونه / سټایلونه / اسلامي کلمات.
      * Points tab is paged: <<<< page >>>>.
      */
     fun panel(tab: Int, pointPage: Int, activePoint: Int, fancyStyle: Int, stylePage: Int = 0): List<List<Key>> {
@@ -396,6 +399,33 @@ object Layouts {
                             idx.toString(), KeyType.STYLE, 1f
                         )))
                     }
+            }
+            4 -> { // اسلامي کلمات — tap a phrase, it is inserted at once
+                fun ph(label: String, w: Float = 1f) =
+                    Key(label, label + " ", KeyType.PHRASE, w)
+                rows.add(row(
+                    ph("اَسْتَغْفِرُ الله"), ph("اِنْ شَاءَ الله"), ph("اَلْحَمْدُ لِلّٰه"),
+                    ph("سُبْحَانَ الله"), ph("جَزَاكَ الله"), ph("مَا شَاءَ الله")
+                ))
+                rows.add(row(
+                    ph("صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ ﷺ", 1.7f), ph("مُحَمَّد ﷺ", 1.0f),
+                    ph("جَلَّ جَلَالُهٗ ﷻ", 1.2f), ph("اللهُ أَكْبَر", 1.0f),
+                    ph("بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْمِ ﷽", 1.9f)
+                ))
+                rows.add(row(
+                    ph("وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللهِ وَبَرَكَاتُهٗ", 1f),
+                    ph("اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُهٗ", 1f)
+                ))
+                rows.add(row(ph("❤️ اَللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ وَّعَلٰى آلِ مُحَمَّدٍ ❤️", 1f)))
+                rows.add(row(
+                    ph("لَا إِلٰهَ إِلَّا الله", 1.2f),
+                    ph("أَعُوذُ بِاللهِ مِنَ الشَّيْطَانِ الرَّجِيْمِ", 1.7f),
+                    ph("تَقَبَّلَ اللهُ مِنَّا وَمِنْكُمْ", 1.4f)
+                ))
+                rows.add(row(
+                    ph("بَارَكَ اللهُ فِيْكَ"), ph("جَزَاكَ اللهُ خَيْرًا"),
+                    ph("آمِيْن يَا رَبَّ الْعَالَمِيْنَ", 1.4f), ph("فِيْ أَمَانِ الله")
+                ))
             }
             else -> { // پواینټونه paged designs
                 val page = pointPage.coerceIn(0, pointPageCount - 1)

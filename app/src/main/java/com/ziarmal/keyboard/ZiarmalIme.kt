@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard v4.
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v5.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
@@ -24,7 +24,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private var mode = 0          // 0 letters, 1 symbols, 2 emoji, 3 clipboard, 4 panel
     private var emojiPage = 0
     private var symbolPage = 0
-    private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه
+    private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه, 4 اسلامي کلمات
     private var pointPage = 0
     private var activePoint = -1  // point frame currently open, -1 = none
     private var fancyStyle = 0    // decorative text style (TextStyles), 0 = plain
@@ -58,6 +58,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onCreateInputView(): View {
+        Prefs.ensurePlainV5(this)
         lang = Prefs.lang(this)
         val view = KeyboardView(this)
         view.listener = this
@@ -69,6 +70,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Re-read every setting so changes in the app apply at once.
+        Prefs.ensurePlainV5(this)
         lang = Prefs.lang(this)
         fancyStyle = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
         styleCounter = 0
@@ -214,6 +216,12 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 mode = if (mode == 2) 0 else 2
                 refresh()
             }
+            "islamic" -> {
+                // 🕌 Islamic phrases: tap a phrase, it is inserted at once.
+                panelTab = 4
+                mode = if (mode == 4) 0 else 4
+                refresh()
+            }
             "lang" -> {
                 lang = (lang + 1) % 3
                 Prefs.setLang(this, lang)
@@ -248,7 +256,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                     refresh()
                 }
             }
-            KeyType.CLIP -> {
+            KeyType.CLIP, KeyType.PHRASE -> {
+                // Phrases insert plain (never decorated by a text style).
                 if (ic != null && text.isNotEmpty()) ic.commitText(text, 1)
                 mode = 0
                 refresh()

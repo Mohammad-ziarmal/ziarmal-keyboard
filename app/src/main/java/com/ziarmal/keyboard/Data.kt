@@ -16,6 +16,7 @@ data class KbTheme(
 object Themes {
     private fun c(hex: String) = Color.parseColor(hex)
     val all: List<KbTheme> = listOf(
+        KbTheme("سپین عادي", c("#F2F3F5"), c("#E4E6EA"), c("#FFFFFF"), c("#111827"), c("#E8EAED"), c("#374151"), c("#2563EB")),
         KbTheme("نیلي شپه", c("#141E46"), c("#0B1026"), c("#232F63"), c("#FFFFFF"), c("#1A2450"), c("#FFD166"), c("#FFD166")),
         KbTheme("زرین تور", c("#1C1C22"), c("#0A0A0E"), c("#2B2B33"), c("#FFE9A8"), c("#3A2E12"), c("#FFD166"), c("#FFD166")),
         KbTheme("شین باغ", c("#0E3B2E"), c("#06231B"), c("#175C46"), c("#FFFFFF"), c("#0C2E23"), c("#A7F3D0"), c("#34D399")),
@@ -25,7 +26,6 @@ object Themes {
         KbTheme("سمندر", c("#0C4A6E"), c("#082F49"), c("#0369A1"), c("#FFFFFF"), c("#0A3A5C"), c("#BAE6FD"), c("#38BDF8")),
         KbTheme("ګلابي", c("#831843"), c("#500724"), c("#9D174D"), c("#FFF1F2"), c("#6D1239"), c("#FBCFE8"), c("#F472B6")),
         KbTheme("تور کاربن", c("#27272A"), c("#09090B"), c("#3F3F46"), c("#FAFAFA"), c("#18181B"), c("#A1A1AA"), c("#E4E4E7")),
-        KbTheme("سپین ورځ", c("#F8FAFC"), c("#E2E8F0"), c("#FFFFFF"), c("#0F172A"), c("#E2E8F0"), c("#334155"), c("#2563EB")),
         KbTheme("اسماني", c("#E0F2FE"), c("#BAE6FD"), c("#FFFFFF"), c("#075985"), c("#E0F2FE"), c("#0369A1"), c("#0284C7")),
         KbTheme("قهوه يي", c("#3E2723"), c("#211310"), c("#5D4037"), c("#FFF3E0"), c("#2E1B16"), c("#FFCCBC"), c("#FFAB91")),
         KbTheme("فیروزي", c("#134E4A"), c("#042F2E"), c("#0F766E"), c("#FFFFFF"), c("#0B3B38"), c("#99F6E4"), c("#2DD4BF")),
@@ -54,9 +54,9 @@ data class KbFont(val name: String, val file: String)
 
 object Fonts {
     val all: List<KbFont> = listOf(
+        KbFont("عادي — Noto Sans Arabic", "noto_sans_arabic.ttf"),
         KbFont("Noto Naskh Arabic", "noto_naskh_arabic.ttf"),
         KbFont("Noto Nastaliq Urdu", "noto_nastaliq_urdu.ttf"),
-        KbFont("Noto Sans Arabic", "noto_sans_arabic.ttf"),
         KbFont("Noto Kufi Arabic", "noto_kufi_arabic.ttf"),
         KbFont("Amiri", "amiri.ttf"),
         KbFont("Amiri Bold", "amiri_bold.ttf"),
@@ -189,6 +189,18 @@ object Prefs {
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit().putInt("font", v).apply()
     fun setLang(ctx: Context, v: Int) =
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit().putInt("lang", v).apply()
+
+    /** v5: letters must look normal/plain (Mohammad's screenshot).
+     *  One-time reset to the clean white theme + plain font + plain text
+     *  style; fancy themes/fonts/styles stay available in settings and
+     *  this never overrides a later choice again. */
+    fun ensurePlainV5(ctx: Context) {
+        val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        if (!sp.getBoolean("plain_v5", false)) {
+            sp.edit().putInt("theme", 0).putInt("font", 0)
+                .putInt("text_style", 0).putBoolean("plain_v5", true).apply()
+        }
+    }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
     fun bool(ctx: Context, key: String, def: Boolean) = sp(ctx).getBoolean(key, def)

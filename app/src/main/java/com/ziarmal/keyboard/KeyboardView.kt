@@ -106,7 +106,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private data class ToolBtn(val id: String, val label: String, val rect: RectF)
     private fun toolButtons(): List<ToolBtn> {
         val size = dp(40f); val gap = dp(6f); val y = dp(4f)
-        val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦")
+        val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦", "islamic" to "🕌")
         val right = listOf("clipboard" to "📋", "settings" to "⚙")
         val out = ArrayList<ToolBtn>()
         left.forEachIndexed { i, (id, label) ->
@@ -122,7 +122,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     /** Centre language pill; tapping it switches Pashto -> Dari -> English. */
     private fun langPillRect(): RectF {
-        val leftEnd = dp(6f) + 3 * (dp(40f) + dp(6f)) + dp(2f)
+        val leftEnd = dp(6f) + 4 * (dp(40f) + dp(6f)) + dp(2f)
         val rightStart = width - dp(6f) - 2 * (dp(40f) + dp(6f))
         val w = (rightStart - leftEnd).coerceAtLeast(dp(56f))
         return RectF(leftEnd, dp(6f), leftEnd + w, dp(42f))
@@ -248,6 +248,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
             textPaint.textSize = when {
                 p.key.type == KeyType.POINT_DESIGN && label.length > 14 -> dp(13f)
                 p.key.type == KeyType.STYLE -> if (label.length > 22) dp(14f) else dp(16f)
+                p.key.type == KeyType.PHRASE -> when {
+                    label.length > 30 -> dp(13f)
+                    label.length > 18 -> dp(14f)
+                    else -> dp(15.5f)
+                }
                 p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE -> dp(15f)
                 p.key.type == KeyType.SPACE -> dp(14f)
                 label.length > 2 -> dp(16f)

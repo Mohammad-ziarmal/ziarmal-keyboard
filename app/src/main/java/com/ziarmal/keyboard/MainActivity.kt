@@ -108,6 +108,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.ensurePlainV5(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = gradient("#141E46", "#070B1E", 0)
@@ -137,6 +138,7 @@ class MainActivity : Activity() {
         feat.addView(body("▲ شکلونه او حرکتونه ( ً ٌ ٍ َ ُ ِ ّ ْ )"))
         feat.addView(body("🎨 ۳۰ ډیزاینونه • Aa ۱۰۳ فونټونه"))
         feat.addView(body("font سټایلونه — فونټ وټاکه، لیکنه په هماغه ډیزاین کېږي"))
+        feat.addView(body("🕌 اسلامي کلمات — په یوه ټک ماشاء الله، سبحان الله، السلام علیکم…"))
         feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
         feat.addView(body("🔒 انټرنیټ نه کاروي — لیکنه دي ستا په موبایل کي پاته کېږي", c("#A7F3D0")))
         root.addView(feat)
@@ -144,7 +146,7 @@ class MainActivity : Activity() {
         // ---------- Enable steps ----------
         val steps = card("#0E3B2E", "#06231B")
         steps.addView(title("کیبورډ چالان کړه", 21f, c("#A7F3D0")))
-        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه.\n✦ پواینټونه: په کیبورډ کي ✦ ووهه، یو ډیزاین وټاکه، لیکنه به په هغه ډیزاین کي سي؛ بندولو لپاره بیا ✦ ووهه."))
+        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه.\n🕌 اسلامي کلمات: په کیبورډ کي 🕌 ووهه او کلمه وټاکه.\n✦ پواینټونه: په کیبورډ کي ✦ ووهه، یو ډیزاین وټاکه، لیکنه به په هغه ډیزاین کي سي؛ بندولو لپاره بیا ✦ ووهه."))
         steps.addView(bigButton("۱ ـ کیبورډ چالان کړه", "#059669", "#065F46") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
@@ -215,7 +217,7 @@ class MainActivity : Activity() {
         preview.listener = object : KeyboardView.Listener {
             override fun onKey(key: Key, text: String) {
                 when (key.type) {
-                    KeyType.CHAR, KeyType.CLIP -> {
+                    KeyType.CHAR, KeyType.CLIP, KeyType.PHRASE -> {
                         if (key.type == KeyType.CHAR) {
                             val styled = TextStyles.transform(previewFancy, text, previewStyleCounter)
                             test.append(styled)
@@ -223,7 +225,7 @@ class MainActivity : Activity() {
                             previewStyleCounter += text.count { it.isLetterOrDigit() }
                         } else test.append(text)
                         if (previewShift == 1) { previewShift = 0; refreshPreview() }
-                        if (key.type == KeyType.CLIP) { previewMode = 0; refreshPreview() }
+                        if (key.type != KeyType.CHAR) { previewMode = 0; refreshPreview() }
                     }
                     KeyType.SPACE -> { previewStyleCounter = 0; test.append(" ") }
                     KeyType.ENTER -> test.append(
@@ -357,6 +359,11 @@ class MainActivity : Activity() {
                         }
                     }
                     "emoji" -> { previewMode = if (previewMode == 2) 0 else 2; refreshPreview() }
+                    "islamic" -> {
+                        previewPanelTab = 4
+                        previewMode = if (previewMode == 4) 0 else 4
+                        refreshPreview()
+                    }
                     "lang" -> {
                         previewLang = (previewLang + 1) % 3
                         Prefs.setLang(this@MainActivity, previewLang)
@@ -426,7 +433,7 @@ class MainActivity : Activity() {
         // ---------- Themes ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
-        themeCard.addView(body("کوم ډیزاین چي دي خوښ سي، پرې ووهه."))
+        themeCard.addView(body("لومړی ډیزاین «سپین عادي» دی — توري پکي عادي او پاک ښکاري.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه."))
         root.addView(themeCard)
 
         var rowLayout: LinearLayout? = null
@@ -491,7 +498,7 @@ class MainActivity : Activity() {
         // ---------- Fonts ----------
         val fontCard = card("#5B1230", "#2E0818")
         fontCard.addView(title("فونټونه (${Fonts.all.size})", 21f, c("#FFC2D4")))
-        fontCard.addView(body("کوم فونټ چي دي خوښ سي، پرې ووهه.\nد کیبورډ تڼۍ به په هماغه فونټ سي.\nد لیکني ډیزاین لپاره پورته سټایل وټاکه."))
+        fontCard.addView(body("لومړی فونټ عادي دی — توري عادي ښکاري.\nکوم بل فونټ چي دي خوښ سي، پرې ووهه؛ تڼۍ به په هماغه فونټ سي."))
         root.addView(fontCard)
 
         val cardColours = listOf(
@@ -535,7 +542,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 4.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 5.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {
