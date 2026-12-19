@@ -167,10 +167,23 @@ object TextStyles {
     fun transform(style: Int, text: String, seed: Int = 0): String {
         if (style <= 0 || text.isEmpty()) return text
         if (style >= LATIN_BASE) {
-            // Fancy Latin styles: map each Latin letter/digit, keep the rest.
+            // Fancy Latin styles: map each Latin letter/digit. Arabic/Pashto
+            // letters MUST also change visibly (bug 2026-12-20: tapping
+            // Romantic/ART/Typewriter chips looked like nothing applied
+            // because Pashto text passed through unchanged). Each Latin
+            // style therefore has a matching Arabic decoration.
             val latin = style - LATIN_BASE + 1
-            return text.map { c -> Fancy.transform(latin, c.toString()) }
-                .joinToString("")
+            val sb = StringBuilder()
+            var idx = seed
+            for (c in text) {
+                when {
+                    c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' ->
+                        sb.append(Fancy.transform(latin, c.toString()))
+                    decoratable(c) -> { sb.append(arabicDecor(latin, c, idx)); idx++ }
+                    else -> sb.append(c)
+                }
+            }
+            return sb.toString()
         }
         val sb = StringBuilder()
         var letterIndex = seed
@@ -228,6 +241,32 @@ object TextStyles {
             letterIndex++
         }
         return sb.toString()
+    }
+
+
+    /** Arabic/Pashto decoration matching each fancy-Latin style (1..19),
+     *  so every font chip visibly changes Pashto typed text too. */
+    private fun arabicDecor(latin: Int, c: Char, idx: Int): String = when (latin) {
+        1 -> c + "̲"                       // ډبل: underline
+        2 -> c + "̶"                       // کوږ: strikethrough
+        3 -> c + "̶̲"                      // ډبل کوږ
+        4 -> presentationForm(c) + "̲"     // Typewriter
+        5 -> c + "⃝"                       // ګرد: enclosing circle
+        6 -> c + "ـ"                       // پراخ: tatweel
+        7 -> presentationForm(c).toString() + "ٰ"  // ښکلی/Romantic-ish
+        8 -> c + "̳"                       // کلاسیک ډبل: double underline
+        9 -> c + "̅"                       // کلاسیک کوږ: overline
+        10 -> c + "ٓ"                      // Romantic: maddah
+        11 -> c + "̿"                      // Double: double overline
+        12 -> c + "⃟"                      // Gothic: diamond
+        13 -> presentationForm(c) + "̅"    // ART
+        14 -> c + "̇"                       // Sans: dot above
+        15 -> c + "⃞"                      // قوسونه: square
+        16 -> c + "⃝̲"                     // Bubble: circle + underline
+        17 -> c + "⃞̲"                     // Square
+        18 -> c + "⃞̅"                     // Square ډک
+        19 -> c + harakatCycle[idx % harakatCycle.size] // واړه: harakat
+        else -> c.toString()
     }
 
     /** Arabic presentation-form (isolated) letter, or the letter itself. */

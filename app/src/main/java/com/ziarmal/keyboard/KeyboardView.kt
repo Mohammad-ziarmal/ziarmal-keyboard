@@ -463,6 +463,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
             if (fontChipsEnabled && y >= toolbarH && y < toolbarH + chipH) {
                 chipPointer = pointerId
                 chipDownX = x; chipDownY = y; chipLastX = x; chipDragged = false
+                // Apply on touch-down (like the keys): a tap must never be
+                // lost because the finger slid before lifting (bug report
+                // 2026-12-20, chips did not apply).
+                val idx = chipRects().indexOfFirst { it.contains(x, y) }
+                if (idx >= 0) listener?.onFontChip(TextStyles.chips[idx].style)
                 return
             }
             if (y < toolbarH) {
@@ -509,12 +514,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun chipUp(x: Float, y: Float) {
-        val wasDrag = chipDragged
+        // Chip already applied on touch-down; lifting only ends scrolling.
         chipPointer = -1; chipDragged = false
-        if (!wasDrag) {
-            val idx = chipRects().indexOfFirst { it.contains(x, y) }
-            if (idx >= 0) listener?.onFontChip(TextStyles.chips[idx].style)
-        }
         invalidate()
     }
 
@@ -542,7 +543,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 if (chipPointer >= 0) {
                     val dx = event.x - chipLastX
                     chipLastX = event.x
-                    if (kotlin.math.abs(event.x - chipDownX) > dp(9f)) chipDragged = true
+                    if (kotlin.math.abs(event.x - chipDownX) > dp(18f)) chipDragged = true
                     if (chipDragged) {
                         chipScroll = (chipScroll - dx).coerceIn(0f, chipMaxScroll())
                         invalidate()
