@@ -25,6 +25,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun onReplaceLast(oldLength: Int, text: String)
         fun onTool(tool: String)
         fun onSuggestion(word: String)
+        fun onFontChip(style: Int)
     }
     var listener: Listener? = null
 
@@ -57,6 +58,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(value) { field = value; invalidate() }
     var bgFit: Int = 0         // 0 fill (crop), 1 whole photo, 2 stretch
         set(value) { field = value; invalidate() }
+    /** v7: font category chips row above the keyboard (scrollable). */
+    var fontChipsEnabled: Boolean = true
+        set(value) { field = value; dirty = true; requestLayout(); invalidate() }
+    var fontStyle: Int = 0     // active TextStyles index, chip highlight
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -75,8 +81,37 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private val toolbarH get() = dp(48f)
+    private val chipH get() = if (fontChipsEnabled) dp(42f) else 0f
     private val stripH get() = if (suggestionsEnabled) dp(44f) else 0f
-    private val topH get() = toolbarH + stripH
+    private val topH get() = toolbarH + chipH + stripH
+    private var chipScroll = 0f
+    private var chipPointer = -1
+    private var chipDownX = 0f
+    private var chipDownY = 0f
+    private var chipLastX = 0f
+    private var chipDragged = false
+
+    /** Chip rects in view coordinates, shifted by the scroll offset. */
+    private fun chipRects(): List<RectF> {
+        if (!fontChipsEnabled) return emptyList()
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.textSize = dp(14.5f)
+        val gap = dp(7f); val padX = dp(15f)
+        var x = dp(7f) - chipScroll
+        val top = toolbarH + dp(4f); val bottom = toolbarH + chipH - dp(5f)
+        return TextStyles.chips.map { chip ->
+            val w = textPaint.measureText(chip.label) + padX * 2
+            val r = RectF(x, top, x + w, bottom)
+            x += w + gap
+            r
+        }
+    }
+    private fun chipMaxScroll(): Float {
+        val rects = chipRects()
+        if (rects.isEmpty()) return 0f
+        val total = rects.last().right + chipScroll + dp(7f)
+        return (total - width).coerceAtLeast(0f)
+    }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
@@ -140,7 +175,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (!suggestionsEnabled || suggestions.isEmpty()) return emptyList()
         val left = dp(6f); val right = width - dp(6f)
         val w = (right - left) / suggestions.size
-        val top = toolbarH + dp(3f); val bottom = toolbarH + stripH - dp(5f)
+        val top = toolbarH + chipH + dp(3f); val bottom = toolbarH + chipH + stripH - dp(5f)
         return suggestions.indices.map { i ->
             RectF(left + i * w + dp(3f), top, left + (i + 1) * w - dp(3f), bottom)
         }
@@ -205,6 +240,37 @@ class KeyboardView(ctx: Context) : View(ctx) {
         canvas.drawText(langLabel, pill.centerX(), pillTy, textPaint)
         textPaint.isFakeBoldText = false
 
+        // ---- font category chips (v7): tap = typed text takes that style ----
+        if (fontChipsEnabled) {
+            val rects = chipRects()
+            canvas.save()
+            canvas.clipRect(0f, toolbarH, width.toFloat(), toolbarH + chipH)
+            rects.forEachIndexed { i, rect ->
+                val chip = TextStyles.chips[i]
+                val selected = chip.style == fontStyle
+                if (selected) {
+                    paint.shader = LinearGradient(
+                        0f, rect.top, 0f, rect.bottom,
+                        lighten(theme.accent, 1.12f), darken(theme.accent, 0.85f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    paint.shader = null
+                    paint.color = translucent(theme.specialBg, 185)
+                }
+                canvas.drawRoundRect(rect, dp(17f), dp(17f), paint)
+                paint.shader = null
+                textPaint.typeface = Typeface.DEFAULT_BOLD
+                textPaint.color = if (selected) Color.WHITE else theme.specialText
+                textPaint.textSize = dp(14.5f)
+                val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(
+                    (if (selected) "✓ " else "") + chip.label, rect.centerX(), ty, textPaint
+                )
+            }
+            canvas.restore()
+        }
+
         // ---- suggestion strip (کلمات) ----
         if (suggestionsEnabled) {
             if (suggestions.isEmpty()) {
@@ -212,7 +278,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 textPaint.color = theme.accent
                 textPaint.textSize = dp(15f)
                 textPaint.isFakeBoldText = true
-                canvas.drawText("✦ $topLabel ✦", width / 2f, toolbarH + dp(28f), textPaint)
+                canvas.drawText("✦ $topLabel ✦", width / 2f, toolbarH + chipH + dp(28f), textPaint)
                 textPaint.isFakeBoldText = false
             } else {
                 val rects = suggestionRects()
@@ -394,6 +460,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun pressDown(pointerId: Int, x: Float, y: Float) {
         // toolbar / suggestions first
         if (y < topH) {
+            if (fontChipsEnabled && y >= toolbarH && y < toolbarH + chipH) {
+                chipPointer = pointerId
+                chipDownX = x; chipDownY = y; chipLastX = x; chipDragged = false
+                return
+            }
             if (y < toolbarH) {
                 toolButtons().firstOrNull { it.rect.contains(x, y) }?.let {
                     listener?.onTool(it.id); return
@@ -437,6 +508,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    private fun chipUp(x: Float, y: Float) {
+        val wasDrag = chipDragged
+        chipPointer = -1; chipDragged = false
+        if (!wasDrag) {
+            val idx = chipRects().indexOfFirst { it.contains(x, y) }
+            if (idx >= 0) listener?.onFontChip(TextStyles.chips[idx].style)
+        }
+        invalidate()
+    }
+
     private fun pressUp(pointerId: Int) {
         val p = pressedIds.remove(pointerId)
         if (popup.isNotEmpty() && p != null && p == popupFor) {
@@ -458,6 +539,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 pressDown(event.getPointerId(i), event.getX(i), event.getY(i))
             }
             MotionEvent.ACTION_MOVE -> {
+                if (chipPointer >= 0) {
+                    val dx = event.x - chipLastX
+                    chipLastX = event.x
+                    if (kotlin.math.abs(event.x - chipDownX) > dp(9f)) chipDragged = true
+                    if (chipDragged) {
+                        chipScroll = (chipScroll - dx).coerceIn(0f, chipMaxScroll())
+                        invalidate()
+                    }
+                }
                 if (popup.isNotEmpty()) {
                     val idx = popupRects.indexOfFirst {
                         event.x >= it.left - dp(8f) && event.x <= it.right + dp(8f)
@@ -465,9 +555,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     if (idx >= 0 && idx != popupIndex) { popupIndex = idx; invalidate() }
                 }
             }
-            MotionEvent.ACTION_POINTER_UP -> pressUp(event.getPointerId(event.actionIndex))
-            MotionEvent.ACTION_UP -> pressUp(event.getPointerId(0))
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == chipPointer) chipUp(event.x, event.y)
+                else pressUp(event.getPointerId(event.actionIndex))
+            }
+            MotionEvent.ACTION_UP -> {
+                if (chipPointer >= 0) chipUp(event.x, event.y)
+                else pressUp(event.getPointerId(0))
+            }
             MotionEvent.ACTION_CANCEL -> {
+                chipPointer = -1; chipDragged = false
                 pressedIds.clear()
                 popup = emptyList(); popupRects = emptyList(); popupIndex = -1; popupFor = null
                 cancelTimers()

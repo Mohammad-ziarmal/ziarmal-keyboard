@@ -59,7 +59,7 @@ object TextStyles {
     private const val HARAKAT_UNDERLINE = 36
     private const val TATWEEL_UNDERLINE = 37
     private const val SMALL_CIRCLE_UNDER = 38
-    private const val LATIN_BASE = 39   // 39..45 = fancy Latin styles
+    private const val LATIN_BASE = 39   // 39..57 = fancy Latin styles (Fancy 1..19)
 
     private val harakatCycle = listOf('ُ', 'َ', 'ِ', 'ّ', 'ْ')
     private val tanweenCycle = listOf('ٌ', 'ً', 'ٍ')
@@ -111,7 +111,45 @@ object TextStyles {
         Style("English ټایپ", "𝚉𝚒𝚊𝚛𝚖𝚊𝚕 𝟷𝟸𝟹"),
         Style("English ګرد", "Ⓩⓘⓐⓡⓜⓐⓛ ①②③"),
         Style("English پراخ", "Ｚｉａｒｍａｌ １２３"),
-        Style("English ښکلی", "𝒵𝒾𝒶𝓇𝓂𝒶𝓁")
+        Style("English ښکلی", "𝒵𝒾𝒶𝓇𝓂𝒶𝓁"),
+        Style("English کلاسیک ډبل", "𝐙𝐢𝐚𝐫𝐦𝐚𝐥 𝟏𝟐𝟑"),
+        Style("English کلاسیک کوږ", "𝑍𝑖𝑎𝑟𝑚𝑎𝑙"),
+        Style("Romantic", "𝒁𝒊𝒂𝒓𝒎𝒂𝒍"),
+        Style("English Double", "ℤ𝕚𝕒𝕣𝕞𝕒𝕝 𝟙𝟚𝟛"),
+        Style("English Gothic", "ℨ𝔦𝔞𝔯𝔪𝔞𝔩"),
+        Style("ART", "𝖅𝖎𝖆𝖗𝖒𝖆𝖑"),
+        Style("English Sans", "𝖹𝗂𝖺𝗋𝗆𝖺𝗅 𝟣𝟤𝟥"),
+        Style("English قوسونه", "⒵⒤⒜⒭⒨⒜⒧"),
+        Style("English Bubble", "🅩🅘🅐🅡🅜🅐🅛"),
+        Style("English Square", "🅉🄸🄰🅁🄼🄰🄻"),
+        Style("English Square ډک", "🆉🅸🅰🆁🅼🅰🅻"),
+        Style("English واړه توري", "ᴢɪᴀʀᴍᴀʟ")
+    )
+
+    /** v7 font category chips row above the keyboard: tap a chip and the
+     *  typed text instantly takes that style (scrollable row). */
+    data class Chip(val label: String, val style: Int)
+    val chips: List<Chip> = listOf(
+        Chip("عادي", 0),
+        Chip("ښکلی", 32),
+        Chip("Romantic", 45),
+        Chip("ART", 51),
+        Chip("Typewriter", 42),
+        Chip("کلاسیک", 46),
+        Chip("ډبل", 39),
+        Chip("کوږ", 40),
+        Chip("ګرد", 43),
+        Chip("پراخ", 44),
+        Chip("کرښه", 1),
+        Chip("حرکتونه", 29),
+        Chip("اوږده", 26),
+        Chip("Double", 49),
+        Chip("Gothic", 50),
+        Chip("Bubble", 54),
+        Chip("Square", 56),
+        Chip("واړه", 57),
+        Chip("Sans", 52),
+        Chip("Serif", 47)
     )
 
     val count get() = styles.size
@@ -217,15 +255,45 @@ object TextStyles {
      * and learned words): drop combining marks, tatweel and thin spaces,
      * map presentation forms back to normal letters.
      */
+    /** Every fancy-Latin codepoint -> its plain letter/digit, built from
+     *  Fancy itself so suggestions/learning see plain words again. */
+    private val fancyReverse: Map<Int, Char> by lazy {
+        val m = HashMap<Int, Char>()
+        for (style in 1..19) {
+            for (c in ('A'..'Z') + ('a'..'z') + ('0'..'9')) {
+                val t = Fancy.transform(style, c.toString())
+                if (t.codePointCount(0, t.length) == 1) {
+                    m.putIfAbsent(t.codePointAt(0), c)
+                }
+            }
+        }
+        m
+    }
+
+    /** Is this char part of styled typed text (for current-word scans)? */
+    fun isStyledChar(c: Char): Boolean =
+        c.isLetterOrDigit() || c == '‌' || c == 'ـ' || c == ' ' ||
+            c.isHighSurrogate() || c.isLowSurrogate() ||
+            Character.getType(c) == Character.NON_SPACING_MARK.toInt() ||
+            c.code in 0x2460..0x24E9 || c.code in 0x1D00..0x1D7F ||
+            c.code in 0xA730..0xA7FF
+
     fun strip(text: String): String {
         val sb = StringBuilder()
-        for (c in text) {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val c = text[i]
+            val plain = fancyReverse[cp]
             when {
+                plain != null -> sb.append(plain)
                 c == 'ـ' || c == ' ' -> { /* drop */ }
                 Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> { /* drop */ }
                 c in 'ً'..'ٟ' -> { /* harakat / Quranic marks: drop */ }
+                cp > 0xFFFF -> sb.append(String(Character.toChars(cp)))
                 else -> sb.append(presentationReverse[c] ?: c)
             }
+            i += Character.charCount(cp)
         }
         return sb.toString()
     }

@@ -462,7 +462,19 @@ object Fancy {
         Style("ټایپ رایټر", "𝙰𝚋𝚌 𝟷𝟸𝟹"),
         Style("ګرد", "Ⓐⓑⓒ ①②③"),
         Style("پراخ", "Ａｂｃ １２３"),
-        Style("ښکلی", "𝒜𝒷𝒸 123")
+        Style("ښکلی", "𝒜𝒷𝒸 123"),
+        Style("کلاسیک ډبل", "𝐀𝐛𝐜 𝟏𝟐𝟑"),
+        Style("کلاسیک کوږ", "𝐴𝑏𝑐 123"),
+        Style("کلاسیک ډبل کوږ", "𝑨𝒃𝒄 123"),
+        Style("Double", "𝔸𝕓𝕔 𝟙𝟚𝟛"),
+        Style("Gothic", "𝔄𝔟𝔠 123"),
+        Style("ART", "𝕬𝖇𝖈 123"),
+        Style("Sans", "𝖠𝖻𝖼 𝟣𝟤𝟥"),
+        Style("قوسونه", "⒜⒝⒞ ⑴⑵⑶"),
+        Style("Bubble", "🅐🅑🅒"),
+        Style("Square", "🄰🄱🄲"),
+        Style("Square ډک", "🅰🅱🅲"),
+        Style("واړه توري", "ᴀʙᴄ 123")
     )
 
     private fun mapRange(c: Char, upperBase: Int, lowerBase: Int, digitBase: Int): String? = when {
@@ -499,8 +511,57 @@ object Fancy {
                 c == 'e' -> "ℯ"; c == 'g' -> "ℊ"; c == 'o' -> "ℴ"
                 else -> mapRange(c, 0x1D49C, 0x1D4B6, 0) ?: text
             }
+            8 -> mapRange(c, 0x1D400, 0x1D41A, 0x1D7CE) ?: text          // serif bold
+            9 -> if (c == 'h') "ℎ" else mapRange(c, 0x1D434, 0x1D44E, 0) ?: text // serif italic
+            10 -> mapRange(c, 0x1D468, 0x1D482, 0) ?: text               // serif bold italic
+            11 -> when (c) {                                              // double-struck
+                'C' -> "ℂ"; 'H' -> "ℍ"; 'N' -> "ℕ"; 'P' -> "ℙ"
+                'Q' -> "ℚ"; 'R' -> "ℝ"; 'Z' -> "ℤ"
+                else -> mapRange(c, 0x1D538, 0x1D552, 0x1D7D8) ?: text
+            }
+            12 -> when (c) {                                              // fraktur
+                'C' -> "ℭ"; 'H' -> "ℌ"; 'I' -> "ℑ"; 'R' -> "ℜ"; 'Z' -> "ℨ"
+                else -> mapRange(c, 0x1D504, 0x1D51E, 0) ?: text
+            }
+            13 -> mapRange(c, 0x1D56C, 0x1D586, 0) ?: text               // bold fraktur
+            14 -> mapRange(c, 0x1D5A0, 0x1D5BA, 0x1D7E2) ?: text          // sans
+            15 -> when {                                                  // parenthesized
+                c in 'a'..'z' -> String(Character.toChars(0x249C + (c - 'a')))
+                c in 'A'..'Z' -> String(Character.toChars(0x249C + (c - 'A')))
+                c in '1'..'9' -> String(Character.toChars(0x2474 + (c - '1')))
+                else -> text
+            }
+            16 -> when {                                                  // negative circled
+                c in 'A'..'Z' -> String(Character.toChars(0x1F150 + (c - 'A')))
+                c in 'a'..'z' -> String(Character.toChars(0x1F150 + (c - 'a')))
+                else -> text
+            }
+            17 -> when {                                                  // squared
+                c in 'A'..'Z' -> String(Character.toChars(0x1F130 + (c - 'A')))
+                c in 'a'..'z' -> String(Character.toChars(0x1F130 + (c - 'a')))
+                else -> text
+            }
+            18 -> when {                                                  // negative squared
+                c in 'A'..'Z' -> String(Character.toChars(0x1F170 + (c - 'A')))
+                c in 'a'..'z' -> String(Character.toChars(0x1F170 + (c - 'a')))
+                else -> text
+            }
+            19 -> smallCaps[c] ?: text                                    // small caps
             else -> text
         }
     }
+
+    private val smallCaps = mapOf(
+        'a' to "ᴀ", 'b' to "ʙ", 'c' to "ᴄ", 'd' to "ᴅ", 'e' to "ᴇ", 'f' to "ꜰ",
+        'g' to "ɢ", 'h' to "ʜ", 'i' to "ɪ", 'j' to "ᴊ", 'k' to "ᴋ", 'l' to "ʟ",
+        'm' to "ᴍ", 'n' to "ɴ", 'o' to "ᴏ", 'p' to "ᴘ", 'q' to "ꞯ", 'r' to "ʀ",
+        's' to "ꜱ", 't' to "ᴛ", 'u' to "ᴜ", 'v' to "ᴠ", 'w' to "ᴡ", 'x' to "x",
+        'y' to "ʏ", 'z' to "ᴢ",
+        'A' to "ᴀ", 'B' to "ʙ", 'C' to "ᴄ", 'D' to "ᴅ", 'E' to "ᴇ", 'F' to "ꜰ",
+        'G' to "ɢ", 'H' to "ʜ", 'I' to "ɪ", 'J' to "ᴊ", 'K' to "ᴋ", 'L' to "ʟ",
+        'M' to "ᴍ", 'N' to "ɴ", 'O' to "ᴏ", 'P' to "ᴘ", 'Q' to "ꞯ", 'R' to "ʀ",
+        'S' to "ꜱ", 'T' to "ᴛ", 'U' to "ᴜ", 'V' to "ᴠ", 'W' to "ᴡ", 'X' to "x",
+        'Y' to "ʏ", 'Z' to "ᴢ"
+    )
 }
 

@@ -17,6 +17,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -115,13 +116,18 @@ class MainActivity : Activity() {
             val pad = dp(8).toFloat(); val gap = dp(4).toFloat()
             val rows = 3; val cols = 8
             val kw = (width - pad * 2 - gap * (cols - 1)) / cols
-            val kh = (height - pad * 2 - gap * (rows - 1)) / rows
+            val kh = (height - pad * 2 - dp(18) - gap * (rows - 1)) / rows
             for (r in 0 until rows) for (col in 0 until cols) {
                 val x = pad + col * (kw + gap); val y = pad + r * (kh + gap)
                 p.color = if (r == 2 && col in 2..5) t.accent
                           else if (col == 0 || col == cols - 1) t.specialBg else t.keyBg
                 canvas.drawRoundRect(RectF(x, y, x + kw, y + kh), dp(5).toFloat(), dp(5).toFloat(), p)
             }
+            p.color = t.accent
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = dp(13).toFloat()
+            p.typeface = Typeface.DEFAULT_BOLD
+            canvas.drawText("پښتو ABC 123", width / 2f, height - dp(7).toFloat(), p)
         }
     }
 
@@ -155,7 +161,8 @@ class MainActivity : Activity() {
         feat.addView(body("⌨ مکمل پښتو او دري توري — ټول توري په کیبورډ کي"))
         feat.addView(body("✦ پواینټونه — ډیزاین وټاکه، لیکنه په هغه ډیزاین کي کېږي"))
         feat.addView(body("▲ شکلونه او حرکتونه ( ً ٌ ٍ َ ُ ِ ّ ْ )"))
-        feat.addView(body("🎨 ۳۰ ډیزاینونه • Aa ۱۰۳ فونټونه"))
+        feat.addView(body("🎨 ${Themes.all.size} ډیزاینونه • Aa ${Fonts.all.size} فونټونه • ${TextStyles.count} سټایلونه"))
+        feat.addView(body("🏷 فونټ چپسونه — د کیبورډ پورته وټاکه، لیکنه سمدستي په هماغه ډیزاین کېږي"))
         feat.addView(body("font سټایلونه — فونټ وټاکه، لیکنه په هماغه ډیزاین کېږي"))
         feat.addView(body("🕌 اسلامي کلمات — په یوه ټک ماشاء الله، سبحان الله، السلام علیکم…"))
         feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
@@ -223,6 +230,8 @@ class MainActivity : Activity() {
                 else -> "زیارمل کیبورډ"
             }
             preview.langLabel = Layouts.langShort[previewLang]
+            preview.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
+            preview.fontStyle = previewFancy
             preview.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
             val numbers = Prefs.bool(this, "number_row_v4", false)
             preview.rows = when (previewMode) {
@@ -341,8 +350,7 @@ class MainActivity : Activity() {
                     KeyType.NONE -> {}
                 }
                 val cur = TextStyles.strip(test.text.toString().takeLastWhile {
-                    it.isLetter() || it == 'ـ' || it == ' ' ||
-                        Character.getType(it) == Character.NON_SPACING_MARK.toInt()
+                    TextStyles.isStyledChar(it)
                 })
                 preview.suggestions =
                     if (Prefs.bool(this@MainActivity, "suggestions", true) && previewMode == 0)
@@ -396,12 +404,15 @@ class MainActivity : Activity() {
                     "settings" -> Toast.makeText(this@MainActivity, "همدلته یې، لاندي سیټینګونه دي", Toast.LENGTH_SHORT).show()
                 }
             }
+            override fun onFontChip(style: Int) {
+                previewFancy = style.coerceIn(0, TextStyles.count - 1)
+                Prefs.setInt(this@MainActivity, "text_style", previewFancy)
+                previewStyleCounter = 0
+                refreshPreview()
+            }
             override fun onSuggestion(word: String) {
                 val t = test.text.toString()
-                val cur = t.takeLastWhile {
-                    it.isLetter() || it == 'ـ' || it == ' ' ||
-                        Character.getType(it) == Character.NON_SPACING_MARK.toInt()
-                }
+                val cur = t.takeLastWhile { TextStyles.isStyledChar(it) }
                 test.setText(
                     t.dropLast(cur.length) +
                         TextStyles.transform(previewFancy, word, 0) + " "
@@ -437,6 +448,7 @@ class MainActivity : Activity() {
         toggleRow("💡 د کلمو وړاندیزونه", "suggestions", true)
         toggleRow("📋 کلپ بورډ تاریخچه", "clipboard", true)
         toggleRow("🔢 د شمېرو کرښه", "number_row_v4", false)
+        toggleRow("🏷 د فونټ چپسونو کرښه", "font_chips", true)
         fun choiceRow(label: String, key: String, options: List<String>) {
             val btn = bigButton("", "#0369A1", "#0A3A5C") {}
             fun labelText() {
@@ -544,47 +556,91 @@ class MainActivity : Activity() {
         refreshPhotoCard()
         root.addView(photoCard)
 
-        // ---------- Themes ----------
+        // ---------- Themes gallery (v7 categories) ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
-        themeCard.addView(body("لومړی ډیزاین «سپین عادي» دی — توري پکي عادي او پاک ښکاري.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه."))
+        themeCard.addView(body("لومړی ډیزاین «سپین عادي» دی — توري پکي عادي او پاک ښکاري.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه. که عکس شالید چالان وي، ډیزاین د تڼیو رنګونه بدلوي."))
         root.addView(themeCard)
-
-        var rowLayout: LinearLayout? = null
-        Themes.all.forEachIndexed { index, t ->
-            if (index % 2 == 0) {
-                rowLayout = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { setMargins(dp(16), dp(4), dp(16), dp(4)) }
-                }
-                root.addView(rowLayout)
+        val themeGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var themeCat = "ټول"
+        fun renderThemes() {
+            themeGrid.removeAllViews()
+            val shown = Themes.all.withIndex().filter {
+                themeCat == "ټول" || it.value.category == themeCat
             }
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = gradient("#232F63", "#141E46", 18)
-                elevation = dp(8).toFloat()
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
-                isClickable = true
-                setOnClickListener {
-                    Prefs.setTheme(this@MainActivity, index)
-                    Toast.makeText(this@MainActivity, "ډیزاین وټاکل سو: ${t.name}", Toast.LENGTH_SHORT).show()
-                    refreshPreview()
+            var rowLayout: LinearLayout? = null
+            shown.forEachIndexed { pos, (index, t) ->
+                if (pos % 2 == 0) {
+                    rowLayout = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { setMargins(dp(16), dp(4), dp(16), dp(4)) }
+                    }
+                    themeGrid.addView(rowLayout)
                 }
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = gradient("#232F63", "#141E46", 18)
+                    elevation = dp(8).toFloat()
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                    isClickable = true
+                    setOnClickListener {
+                        Prefs.setTheme(this@MainActivity, index)
+                        Toast.makeText(this@MainActivity, "ډیزاین وټاکل سو: ${t.name}", Toast.LENGTH_SHORT).show()
+                        refreshPreview()
+                        renderThemes()
+                    }
+                }
+                cell.addView(ThemePreview(t))
+                cell.addView(title((if (index == Prefs.theme(this)) "✓ " else "") + t.name, 15f))
+                cell.addView(body(t.category, c("#C4B5FD")))
+                rowLayout?.addView(cell)
             }
-            cell.addView(ThemePreview(t))
-            cell.addView(title((if (index == Prefs.theme(this)) "✓ " else "") + t.name, 15f))
-            rowLayout?.addView(cell)
+            // odd count: keep last row balanced with a spacer
+            if (shown.size % 2 == 1) {
+                rowLayout?.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
         }
+        val catRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        Themes.categories.forEach { cat ->
+            val count = if (cat == "ټول") Themes.all.size
+                        else Themes.all.count { it.category == cat }
+            val btn = Button(this).apply {
+                text = "$cat ($count)"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                background = gradient("#512A8F", "#2E1760", 20)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) }
+                setOnClickListener {
+                    themeCat = cat
+                    Toast.makeText(this@MainActivity, cat, Toast.LENGTH_SHORT).show()
+                    renderThemes()
+                }
+            }
+            catRow.addView(btn)
+        }
+        themeCard.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(catRow)
+        })
+        root.addView(themeGrid)
+        renderThemes()
 
         // ---------- Text styles (apply to typed text) ----------
         val styleCard = card("#0C4A6E", "#082F49")
         styleCard.addView(title("د لیکني سټایلونه (${TextStyles.count})", 21f, c("#BAE6FD")))
-        styleCard.addView(body("کوم سټایل چي وټاکې، لیکنه به په هماغه ډیزاین سي.\nپه کیبورډ کي هم font تڼۍ همدا ځای خلاصوي."))
+        styleCard.addView(body("کوم سټایل چي وټاکې، لیکنه به په هماغه ډیزاین سي.\nپه کیبورډ کي د فونټ چپسونه او font تڼۍ همدا کار کوي."))
         root.addView(styleCard)
         val styleColours = listOf(
             "#0369A1" to "#0A3A5C", "#512A8F" to "#2E1760", "#0F766E" to "#0B3B38",
@@ -656,7 +712,7 @@ class MainActivity : Activity() {
         maker.addView(body("📞 0700979657", c("#FFE9A8")))
         maker.addView(body("✉ ziarmalsahabmohammadullah@gmail.com", c("#FFE9A8")))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 6.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 7.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ زیارمل کیبورډ ✦", c("#FFD166")).apply {

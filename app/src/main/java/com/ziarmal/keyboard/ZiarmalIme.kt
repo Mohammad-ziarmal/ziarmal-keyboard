@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** زیارمل کیبورډ — Pashto / Dari / English keyboard v6.
+/** زیارمل کیبورډ — Pashto / Dari / English keyboard v7.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
@@ -106,6 +106,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             else -> "زیارمل کیبورډ"
         }
         view.langLabel = Layouts.langShort[lang]
+        view.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
+        view.fontStyle = fancyStyle
         view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
         val numbers = Prefs.bool(this, "number_row_v4", false)
         view.rows = when (mode) {
@@ -144,10 +146,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private fun currentWord(): String {
         val ic = currentInputConnection ?: return ""
         val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return ""
-        return before.takeLastWhile {
-            it.isLetter() || it == '‌' || it == 'ـ' || it == ' ' ||
-                Character.getType(it) == Character.NON_SPACING_MARK.toInt()
-        }
+        return before.takeLastWhile { TextStyles.isStyledChar(it) }
     }
 
     private fun updateSuggestions() {
@@ -179,6 +178,16 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         val styled = TextStyles.transform(fancyStyle, text, (styleCounter - 1).coerceAtLeast(0))
         ic.commitText(styled, 1)
         lastCommitLength = styled.length
+        updateSuggestions()
+    }
+
+    override fun onFontChip(style: Int) {
+        // v7 chips: tapping a category instantly switches the typed-text style.
+        feedback()
+        fancyStyle = style.coerceIn(0, TextStyles.count - 1)
+        Prefs.setInt(this, "text_style", fancyStyle)
+        styleCounter = 0
+        refresh()
         updateSuggestions()
     }
 
