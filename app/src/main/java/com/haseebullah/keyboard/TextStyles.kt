@@ -247,25 +247,25 @@ object TextStyles {
     /** Arabic/Pashto decoration matching each fancy-Latin style (1..19),
      *  so every font chip visibly changes Pashto typed text too. */
     private fun arabicDecor(latin: Int, c: Char, idx: Int): String = when (latin) {
-        1 -> c + "̲"                       // ډبل: underline
-        2 -> c + "̶"                       // کوږ: strikethrough
-        3 -> c + "̶̲"                      // ډبل کوږ
-        4 -> presentationForm(c) + "̲"     // Typewriter
-        5 -> c + "⃝"                       // ګرد: enclosing circle
-        6 -> c + "ـ"                       // پراخ: tatweel
+        1 -> c.toString() + "̲"                       // ډبل: underline
+        2 -> c.toString() + "̶"                       // کوږ: strikethrough
+        3 -> c.toString() + "̶̲"                      // ډبل کوږ
+        4 -> presentationForm(c).toString() + "̲"     // Typewriter
+        5 -> c.toString() + "⃝"                       // ګرد: enclosing circle
+        6 -> c.toString() + "ـ"                       // پراخ: tatweel
         7 -> presentationForm(c).toString() + "ٰ"  // ښکلی/Romantic-ish
-        8 -> c + "̳"                       // کلاسیک ډبل: double underline
-        9 -> c + "̅"                       // کلاسیک کوږ: overline
-        10 -> c + "ٓ"                      // Romantic: maddah
-        11 -> c + "̿"                      // Double: double overline
-        12 -> c + "⃟"                      // Gothic: diamond
-        13 -> presentationForm(c) + "̅"    // ART
-        14 -> c + "̇"                       // Sans: dot above
-        15 -> c + "⃞"                      // قوسونه: square
-        16 -> c + "⃝̲"                     // Bubble: circle + underline
-        17 -> c + "⃞̲"                     // Square
-        18 -> c + "⃞̅"                     // Square ډک
-        19 -> c + harakatCycle[idx % harakatCycle.size] // واړه: harakat
+        8 -> c.toString() + "̳"                       // کلاسیک ډبل: double underline
+        9 -> c.toString() + "̅"                       // کلاسیک کوږ: overline
+        10 -> c.toString() + "ٓ"                      // Romantic: maddah
+        11 -> c.toString() + "̿"                      // Double: double overline
+        12 -> c.toString() + "⃟"                      // Gothic: diamond
+        13 -> presentationForm(c).toString() + "̅"    // ART
+        14 -> c.toString() + "̇"                       // Sans: dot above
+        15 -> c.toString() + "⃞"                      // قوسونه: square
+        16 -> c.toString() + "⃝̲"                     // Bubble: circle + underline
+        17 -> c.toString() + "⃞̲"                     // Square
+        18 -> c.toString() + "⃞̅"                     // Square ډک
+        19 -> c.toString() + harakatCycle[idx % harakatCycle.size] // واړه: harakat
         else -> c.toString()
     }
 
