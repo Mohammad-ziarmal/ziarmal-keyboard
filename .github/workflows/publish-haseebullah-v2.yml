@@ -1,0 +1,19 @@
+name: Publish Haseebullah v2 asset
+on:
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Copy verified v2 APK to new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download haseebullah-latest --repo Mohammad-ziarmal/ziarmal-keyboard --pattern haseebullah-keyboard.apk --output haseebullah-keyboard-v2.apk
+          ls -l haseebullah-keyboard-v2.apk
+          md5sum haseebullah-keyboard-v2.apk
+          gh release view haseebullah-v2 --repo Mohammad-ziarmal/ziarmal-keyboard >/dev/null 2>&1 || gh release create haseebullah-v2 --repo Mohammad-ziarmal/ziarmal-keyboard --title "حسیب الله کیبورډ v2" --notes "حسیب الله کیبورډ v2.0.0"
+          gh release delete-asset haseebullah-v2 haseebullah-keyboard-v2.apk --repo Mohammad-ziarmal/ziarmal-keyboard -y || true
+          gh release upload haseebullah-v2 haseebullah-keyboard-v2.apk --repo Mohammad-ziarmal/ziarmal-keyboard
