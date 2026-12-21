@@ -61,6 +61,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv apk/app-release.apk apk/haseebullah-keyboard.apk
-          gh release view haseebullah-latest >/dev/null 2>&1 || gh release create haseebullah-latest --title "حسیب الله کیبورډ — وروستۍ نسخه" --notes "حسیب الله کیبورډ: پښتو، دری، English — ډیزاینونه او فونټونه. APK ډاونلوډ کړئ او انسټال یې کړئ. (Haseebullah Keyboard — download the APK and install it.)"
+          gh release view haseebullah-latest >/dev/null 2>&1 || gh release create haseebullah-latest --title "حسیب الله کیبورډ — وروستۍ نسخه" --notes "حسیب الله کیبورډ v2: پښتو، دری، English — شاهي ډیزاینونه او فونټونه. APK ډاونلوډ کړئ او انسټال یې کړئ."
           gh release delete-asset haseebullah-latest haseebullah-keyboard.apk -y || true
           gh release upload haseebullah-latest apk/haseebullah-keyboard.apk

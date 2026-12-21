@@ -57,8 +57,11 @@ class MainActivity : Activity() {
     private fun card(top: String, bottom: String): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = gradient(top, bottom)
-            elevation = dp(10).toFloat()
+            // Premium v2 cards: deep gradient + gold outline + soft shadow.
+            background = gradient(top, bottom, 28).apply {
+                setStroke(dp(2), c("#FFD166"))
+            }
+            elevation = dp(14).toFloat()
             setPadding(dp(20), dp(18), dp(20), dp(18))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -90,8 +93,10 @@ class MainActivity : Activity() {
             textSize = 16f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
-            background = gradient(top, bottom, 16)
-            elevation = dp(6).toFloat()
+            background = gradient(top, bottom, 20).apply {
+                setStroke(dp(1), c("#FFE9A8"))
+            }
+            elevation = dp(8).toFloat()
             setPadding(dp(12), dp(14), dp(12), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -127,7 +132,7 @@ class MainActivity : Activity() {
             p.textAlign = Paint.Align.CENTER
             p.textSize = dp(13).toFloat()
             p.typeface = Typeface.DEFAULT_BOLD
-            canvas.drawText("پښتو ABC 123", width / 2f, height - dp(7).toFloat(), p)
+            canvas.drawText("حسیب الله ABC", width / 2f, height - dp(7).toFloat(), p)
         }
     }
 
@@ -136,23 +141,25 @@ class MainActivity : Activity() {
         Prefs.ensurePlainV5(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = gradient("#141E46", "#070B1E", 0)
+            background = gradient("#1B1050", "#030712", 0)
         }
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
 
         // ---------- Header ----------
-        val header = card("#1D2A6B", "#0B1026")
+        val header = card("#2A1B7A", "#070B2E")
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.logo)
-            layoutParams = LinearLayout.LayoutParams(dp(120), dp(120)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(170), dp(170)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         }
         header.addView(logo)
         header.addView(title("حسیب الله کیبورډ", 30f, c("#FFD166")))
+        header.addView(title("HASEEBULLAH HAMDARD", 17f, c("#FFFFFF")))
         header.addView(body("پښتو • دری • English\nمکمل توري • پواینټونه • ډیزاینونه • فونټونه"))
-        header.addView(body("HASEEBULLAH HAMDARD", c("#FFD166")))
+        header.addView(body("✦ شاهي ډیزاین • زرین رنګونه ✦", c("#FFD166")))
+        header.addView(body("سلام حسیب الله، څنګه يي؟ جوړ يي؟ 💛", c("#FFE9A8")))
         root.addView(header)
 
         // ---------- Feature cards ----------
@@ -164,6 +171,7 @@ class MainActivity : Activity() {
         feat.addView(body("🎨 ${Themes.all.size} ډیزاینونه • Aa ${Fonts.all.size} فونټونه • ${TextStyles.count} سټایلونه"))
         feat.addView(body("🏷 فونټ چپسونه — د کیبورډ پورته وټاکه، لیکنه سمدستي په هماغه ډیزاین کېږي"))
         feat.addView(body("font سټایلونه — فونټ وټاکه، لیکنه په هماغه ډیزاین کېږي"))
+        feat.addView(body("♛ حسیب الله ټب — نوم او سلام په یوه ټک"))
         feat.addView(body("🕌 اسلامي کلمات — په یوه ټک ماشاء الله، سبحان الله، السلام علیکم…"))
         feat.addView(body("📋 کلپ بورډ • 💡 د کلمو وړاندیزونه • 😀 ایموجي"))
         feat.addView(body("🖼 خپل عکس شالید — خپل عکس د تورو شاته راوله"))
@@ -227,7 +235,7 @@ class MainActivity : Activity() {
             preview.topLabel = when {
                 previewActivePoint >= 0 -> "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
                 previewFancy > 0 -> "font: ${TextStyles.styles[previewFancy].name} — لیکنه په همدې ډیزاین کېږي"
-                else -> "حسیب الله کیبورډ"
+                else -> "حسیب الله همدرد"
             }
             preview.langLabel = Layouts.langShort[previewLang]
             preview.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
@@ -559,7 +567,7 @@ class MainActivity : Activity() {
         // ---------- Themes gallery (v7 categories) ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
-        themeCard.addView(body("لومړی ډیزاین «سپین عادي» دی — توري پکي عادي او پاک ښکاري.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه. که عکس شالید چالان وي، ډیزاین د تڼیو رنګونه بدلوي."))
+        themeCard.addView(body("شاهي ډیزاینونه په سر کي دي — «حسیب الله زرین» لومړی وازمایه.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه. که عکس شالید چالان وي، ډیزاین د تڼیو رنګونه بدلوي."))
         root.addView(themeCard)
         val themeGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var themeCat = "ټول"
@@ -582,7 +590,7 @@ class MainActivity : Activity() {
                 }
                 val cell = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = gradient("#232F63", "#141E46", 18)
+                    background = gradient("#2A1B7A", "#101A4D", 22).apply { setStroke(dp(if (index == Prefs.theme(this@MainActivity)) 3 else 1), c("#FFD166")) }
                     elevation = dp(8).toFloat()
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -616,7 +624,7 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
-                background = gradient("#512A8F", "#2E1760", 20)
+                background = gradient("#6D28D9", "#2E1065", 22).apply { setStroke(dp(1), c("#FFD166")) }
                 setPadding(dp(18), dp(10), dp(18), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -701,16 +709,16 @@ class MainActivity : Activity() {
         val maker = card("#3A2E12", "#171204")
         val mLogo = ImageView(this).apply {
             setImageResource(R.drawable.logo)
-            layoutParams = LinearLayout.LayoutParams(dp(90), dp(90)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(130), dp(130)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         }
         maker.addView(mLogo)
-        maker.addView(title("جوړوونکی", 21f, c("#FFD166")))
-        maker.addView(title("Haseebullah Hamdard", 24f))
-        maker.addView(body("حسیب الله همدرد"))
+        maker.addView(title("✦ حسیب الله همدرد ✦", 21f, c("#FFD166")))
+        maker.addView(title("HASEEBULLAH HAMDARD", 24f))
+        maker.addView(body("حسیب الله کیبورډ\nپښتو • دری • English"))
         maker.addView(body("دا کیبورډ انټرنیټ نه کاروي.\nستا لیکنه ستا په موبایل کي پاته کېږي.", c("#A7F3D0")))
-        maker.addView(body("نسخه 1.0.0", c("#9FB3C8")))
+        maker.addView(body("نسخه 2.0.0", c("#9FB3C8")))
         root.addView(maker)
 
         val footer = body("✦ حسیب الله کیبورډ ✦", c("#FFD166")).apply {

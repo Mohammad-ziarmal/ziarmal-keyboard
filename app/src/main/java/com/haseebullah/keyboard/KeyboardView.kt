@@ -35,7 +35,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(value) { field = value; invalidate() }
     var rows: List<List<Key>> = emptyList()
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
-    var topLabel: String = "حسیب الله کیبورډ"
+    var topLabel: String = "حسیب الله همدرد"
         set(value) { field = value; invalidate() }
     /** Language label in the centre pill (پښتو / دري / Eng); tap switches. */
     var langLabel: String = "پښتو"
@@ -320,6 +320,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
             )
             canvas.drawRoundRect(r, radius, radius, paint)
             paint.shader = null
+            // Premium gold/accent outline on every key (v2).
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1.1f)
+            paint.color = translucent(theme.accent, if (isSpecial) 150 else 90)
+            canvas.drawRoundRect(r, radius, radius, paint)
+            paint.style = Paint.Style.FILL
             if (p.key.type == KeyType.SPACE) {
                 paint.color = theme.accent
                 val uw = r.width() * 0.35f

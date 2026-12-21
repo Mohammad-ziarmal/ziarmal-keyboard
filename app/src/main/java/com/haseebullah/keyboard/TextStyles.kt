@@ -3,11 +3,11 @@ package com.haseebullah.keyboard
 /**
  * Decorative text styles applied to the TYPED TEXT itself (v4).
  *
- * The complaint: choosing a font only changed the key labels, the
+ * Choosing a font only changed the key labels, the
  * typed text stayed plain. Now choosing a style transforms every letter
  * as it is typed — underlines, strikethrough, harakat, tatweel,
  * presentation forms, enclosing shapes, fancy Latin, etc. — exactly like
- * decorated examples. Style 0 = plain.
+ * the decorated decorated examples in his screenshot. Style 0 = plain.
  *
  * transform() works on a single key press or a whole suggestion word.
  * [seed] lets harakat styles cycle their marks letter by letter while
@@ -105,25 +105,33 @@ object TextStyles {
         Style("اوږده + کرښه", previewOf(TATWEEL_UNDERLINE)),
         Style("کرښه او کړۍ", previewOf(SMALL_CIRCLE_UNDER)),
         // Fancy Latin (transformed by Fancy, indices 1..7 there)
-        Style("English ډبل", "𝗭𝗶𝗮𝗿𝗺𝗮𝗹 𝟭𝟮𝟯"),
-        Style("English کوږ", "𝘡𝘪𝘢𝘳𝘮𝘢𝘭"),
-        Style("English ډبل کوږ", "𝙕𝙞𝙖𝙧𝙢𝙖𝙡"),
-        Style("English ټایپ", "𝚉𝚒𝚊𝚛𝚖𝚊𝚕 𝟷𝟸𝟹"),
-        Style("English ګرد", "Ⓩⓘⓐⓡⓜⓐⓛ ①②③"),
-        Style("English پراخ", "Ｚｉａｒｍａｌ １２３"),
-        Style("English ښکلی", "𝒵𝒾𝒶𝓇𝓂𝒶𝓁"),
-        Style("English کلاسیک ډبل", "𝐙𝐢𝐚𝐫𝐦𝐚𝐥 𝟏𝟐𝟑"),
-        Style("English کلاسیک کوږ", "𝑍𝑖𝑎𝑟𝑚𝑎𝑙"),
-        Style("Romantic", "𝒁𝒊𝒂𝒓𝒎𝒂𝒍"),
-        Style("English Double", "ℤ𝕚𝕒𝕣𝕞𝕒𝕝 𝟙𝟚𝟛"),
-        Style("English Gothic", "ℨ𝔦𝔞𝔯𝔪𝔞𝔩"),
-        Style("ART", "𝖅𝖎𝖆𝖗𝖒𝖆𝖑"),
-        Style("English Sans", "𝖹𝗂𝖺𝗋𝗆𝖺𝗅 𝟣𝟤𝟥"),
-        Style("English قوسونه", "⒵⒤⒜⒭⒨⒜⒧"),
-        Style("English Bubble", "🅩🅘🅐🅡🅜🅐🅛"),
-        Style("English Square", "🅉🄸🄰🅁🄼🄰🄻"),
-        Style("English Square ډک", "🆉🅸🅰🆁🅼🅰🅻"),
-        Style("English واړه توري", "ᴢɪᴀʀᴍᴀʟ")
+        Style("English ډبل", previewOf(39)),
+        Style("English کوږ", previewOf(40)),
+        Style("English ډبل کوږ", previewOf(41)),
+        Style("English ټایپ", previewOf(42)),
+        Style("English ګرد", previewOf(43)),
+        Style("English پراخ", previewOf(44)),
+        Style("English ښکلی", previewOf(45)),
+        Style("English کلاسیک ډبل", previewOf(46)),
+        Style("English کلاسیک کوږ", previewOf(47)),
+        Style("Romantic", previewOf(48)),
+        Style("English Double", previewOf(49)),
+        Style("English Gothic", previewOf(50)),
+        Style("ART", previewOf(51)),
+        Style("English Sans", previewOf(52)),
+        Style("English قوسونه", previewOf(53)),
+        Style("English Bubble", previewOf(54)),
+        Style("English Square", previewOf(55)),
+        Style("English Square ډک", previewOf(56)),
+        Style("English واړه توري", previewOf(57)),
+        Style("زرین ستوری", previewOf(58)),
+        Style("ګل ډیزاین", previewOf(59)),
+        Style("تاج ډیزاین", previewOf(60)),
+        Style("زړه کرښه", previewOf(61)),
+        Style("الماس ډبل", previewOf(62)),
+        Style("څپه زرین", previewOf(63)),
+        Style("حرکت زرین", previewOf(64)),
+        Style("اوږده ستوری", previewOf(65))
     )
 
     /** v7 font category chips row above the keyboard: tap a chip and the
@@ -149,7 +157,11 @@ object TextStyles {
         Chip("Square", 56),
         Chip("واړه", 57),
         Chip("Sans", 52),
-        Chip("Serif", 47)
+        Chip("Serif", 47),
+        Chip("زرین", 58),
+        Chip("ګل", 59),
+        Chip("تاج", 60),
+        Chip("زړه", 61)
     )
 
     val count get() = styles.size
@@ -166,6 +178,28 @@ object TextStyles {
      */
     fun transform(style: Int, text: String, seed: Int = 0): String {
         if (style <= 0 || text.isEmpty()) return text
+        if (style in 58..65) {
+            val sb2 = StringBuilder()
+            var li = seed
+            val chs = text.toCharArray()
+            for (i in chs.indices) {
+                val c = chs[i]
+                if (!decoratable(c)) { sb2.append(c); continue }
+                val hasNext = chs.drop(i + 1).takeWhile { it != ' ' }.any { decoratable(it) }
+                when (style) {
+                    58 -> sb2.append(c).append("\u0670\u0332")
+                    59 -> sb2.append(presentationForm(c)).append("\u06DF")
+                    60 -> sb2.append(c).append("\u0653\u0305")
+                    61 -> sb2.append(c).append("\u0332\u0307")
+                    62 -> sb2.append(c).append("\u20DF\u0332")
+                    63 -> sb2.append(c).append("\u0334\u0332")
+                    64 -> sb2.append(c).append(harakatCycle[li % harakatCycle.size]).append("\u0670")
+                    else -> { sb2.append(c).append("\u0670"); if (hasNext) sb2.append('ـ') }
+                }
+                li++
+            }
+            return sb2.toString()
+        }
         if (style >= LATIN_BASE) {
             // Fancy Latin styles: map each Latin letter/digit. Arabic/Pashto
             // letters MUST also change visibly (bug 2026-12-20: tapping

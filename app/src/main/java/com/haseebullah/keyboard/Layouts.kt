@@ -320,7 +320,13 @@ object Layouts {
         PointDesign("نقطې", "• • • • • • • •\n", "\n• • • • • • • •", "• "),
         PointDesign("ستوري", "★ ☆ ★ ☆ ★ ☆\n", "\n★ ☆ ★ ☆ ★ ☆", "★ "),
         PointDesign("پاڼه", "🍃～～～～～🍃\n", "\n🍃～～～～～🍃", "🍃 "),
-        PointDesign("تاج زرین", "👑 ─────── 👑\n", "\n👑 ─────── 👑", "👑 ")
+        PointDesign("تاج زرین", "👑 ─────── 👑\n", "\n👑 ─────── 👑", "👑 "),
+        PointDesign("حسیب الله", "✦ ── حسیب الله همدرد ── ✦\n", "\n✦ ─────────────── ✦", "✦ "),
+        PointDesign("شاهي زرین", "♛ ═══ ✦ ═══ ♛\n", "\n♛ ═══ ✦ ═══ ♛", "♛ "),
+        PointDesign("ګل شاهي", "❀ ═══ 🌹 ═══ ❀\n", "\n❀ ═══ 🌹 ═══ ❀", "❀ "),
+        PointDesign("ستوري شاهي", "★ ✦ ★ ✦ ★ ✦ ★\n", "\n★ ✦ ★ ✦ ★ ✦ ★", "★ "),
+        PointDesign("زړه شاهي", "💛 ── ♡ ── 💛\n", "\n💛 ── ♡ ── 💛", "♡ "),
+        PointDesign("الماس شاهي", "◆ ✦ ◆ ✦ ◆ ✦ ◆\n", "\n◆ ✦ ◆ ✦ ◆ ✦ ◆", "◆ ")
     )
     val pointPageCount get() = (pointDesigns.size + 5) / 6
 
@@ -329,7 +335,7 @@ object Layouts {
             Key(if (idx == active) "● $label" else label, idx.toString(), KeyType.PANEL_TAB, 1f)
         return row(
             tab("پواینټونه", 0), tab("شکلونه", 1), tab("حرکتونه", 2),
-            tab("سټایلونه", 3), tab("اسلامي کلمات", 4)
+            tab("سټایلونه", 3), tab("اسلامي", 4), tab("حسیب الله", 5)
         )
     }
 
@@ -426,6 +432,19 @@ object Layouts {
                     ph("بَارَكَ اللهُ فِيْكَ"), ph("جَزَاكَ اللهُ خَيْرًا"),
                     ph("آمِيْن يَا رَبَّ الْعَالَمِيْنَ", 1.4f), ph("فِيْ أَمَانِ الله")
                 ))
+            }
+            5 -> { // حسیب الله — quick name / greeting inserts
+                fun ph(label: String, w: Float = 1f) =
+                    Key(label, label + " ", KeyType.PHRASE, w)
+                rows.add(row(ph("✦ حسیب الله همدرد ✦", 1f)))
+                rows.add(row(ph("HASEEBULLAH HAMDARD", 1f)))
+                rows.add(row(
+                    ph("اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُهٗ", 1f)
+                ))
+                rows.add(row(ph("سلام، څنګه يي؟ جوړ يي؟", 1f), ph("ښه راغلاست", 1f)))
+                rows.add(row(ph("ډېره مننه", 1f), ph("مننه", 1f), ph("خدای پامان", 1f)))
+                rows.add(row(ph("♛ حسیب الله همدرد ♛", 1f)))
+                rows.add(row(ph("★ Haseebullah Hamdard ★", 1f)))
             }
             else -> { // پواینټونه paged designs
                 val page = pointPage.coerceIn(0, pointPageCount - 1)

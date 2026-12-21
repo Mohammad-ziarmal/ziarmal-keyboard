@@ -70,7 +70,19 @@ object Themes {
         KbTheme("رینبو", c("#FBCFE8"), c("#A7F3D0"), c("#FFFFFF"), c("#312E81"), c("#E0E7FF"), c("#4338CA"), c("#6366F1"), "Hot"),
         KbTheme("ماښام پاسټل", c("#E0E7FF"), c("#F9A8D4"), c("#FFFFFF"), c("#3730A3"), c("#C7D2FE"), c("#4F46E5"), c("#818CF8"), "New"),
         KbTheme("شاتو پاسټل", c("#FEF3C7"), c("#FCA5A5"), c("#FFF7ED"), c("#7C2D12"), c("#FED7AA"), c("#EA580C"), c("#FB923C"), "New"),
-        KbTheme("یخ پاسټل", c("#ECFEFF"), c("#A5F3FC"), c("#FFFFFF"), c("#155E75"), c("#CFFAFE"), c("#0891B2"), c("#22D3EE"), "New")
+        KbTheme("یخ پاسټل", c("#ECFEFF"), c("#A5F3FC"), c("#FFFFFF"), c("#155E75"), c("#CFFAFE"), c("#0891B2"), c("#22D3EE"), "New"),
+        KbTheme("حسیب الله زرین", c("#101A4D"), c("#05081F"), c("#1E2A6B"), c("#FFFFFF"), c("#2A1E05"), c("#FFD166"), c("#FFD166"), "New"),
+        KbTheme("همدرد شین زرین", c("#04382B"), c("#011A13"), c("#0B5C46"), c("#FFFFFF"), c("#2A1E05"), c("#FACC15"), c("#FACC15"), "New"),
+        KbTheme("شاهي بنفش", c("#2A0A54"), c("#100226"), c("#43157F"), c("#FFFFFF"), c("#2A1E05"), c("#FDE68A"), c("#C084FC"), "New"),
+        KbTheme("ګلاب زرین شاهي", c("#4A0E2E"), c("#1F0413"), c("#701A42"), c("#FFF1F2"), c("#2A1E05"), c("#FFD166"), c("#FB7185"), "New"),
+        KbTheme("سمندر الماس", c("#032B4A"), c("#011426"), c("#075985"), c("#ECFEFF"), c("#082F49"), c("#BAE6FD"), c("#38BDF8"), "New"),
+        KbTheme("تور الماس", c("#17171C"), c("#050507"), c("#26262E"), c("#FFFFFF"), c("#111827"), c("#E5E7EB"), c("#FACC15"), "Hot"),
+        KbTheme("سور یاقوت", c("#5C0A0A"), c("#240303"), c("#8F1414"), c("#FEF2F2"), c("#2A1E05"), c("#FDE68A"), c("#EF4444"), "New"),
+        KbTheme("شین زمرد", c("#064E3B"), c("#022C22"), c("#047857"), c("#ECFDF5"), c("#022C22"), c("#A7F3D0"), c("#34D399"), "Hot"),
+        KbTheme("اسمان ستوري", c("#1E1B4B"), c("#07051F"), c("#312E81"), c("#EEF2FF"), c("#1E1B4B"), c("#FDE68A"), c("#818CF8"), "New"),
+        KbTheme("لمر زرین", c("#713F12"), c("#2A1503"), c("#A16207"), c("#FFFBEB"), c("#422006"), c("#FDE68A"), c("#FBBF24"), "Hot"),
+        KbTheme("ګلابي شاهي", c("#831843"), c("#38071C"), c("#BE185D"), c("#FFF1F2"), c("#500724"), c("#FBCFE8"), c("#F472B6"), "New"),
+        KbTheme("سپین زرین شاهي", c("#FFFBEB"), c("#FDE68A"), c("#FFFFFF"), c("#713F12"), c("#FEF3C7"), c("#92400E"), c("#D97706"), "New")
     )
 
     val categories = listOf("ټول", "New", "Hot", "Simple", "رنګین")
@@ -224,7 +236,7 @@ object Prefs {
     fun ensurePlainV5(ctx: Context) {
         val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         if (!sp.getBoolean("plain_v5", false)) {
-            sp.edit().putInt("theme", 0).putInt("font", 0)
+            sp.edit().putInt("theme", 54).putInt("font", 0)
                 .putInt("text_style", 0).putBoolean("plain_v5", true).apply()
         }
     }

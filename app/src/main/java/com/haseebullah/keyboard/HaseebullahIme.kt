@@ -12,7 +12,7 @@ import android.os.Vibrator
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
-/** حسیب الله کیبورډ — Pashto / Dari / English keyboard v7.
+/** حسیب الله کیبورډ — Pashto / Dari / English keyboard v2.
  *  No internet permission, no data collection: typing, clipboard history and
  *  learned words never leave the phone. */
 class HaseebullahIme : InputMethodService(), KeyboardView.Listener {
@@ -24,7 +24,7 @@ class HaseebullahIme : InputMethodService(), KeyboardView.Listener {
     private var mode = 0          // 0 letters, 1 symbols, 2 emoji, 3 clipboard, 4 panel
     private var emojiPage = 0
     private var symbolPage = 0
-    private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه, 4 اسلامي کلمات
+    private var panelTab = 0      // 0 پواینټونه, 1 شکلونه, 2 حرکتونه, 3 سټایلونه, 4 اسلامي, 5 حسیب الله
     private var pointPage = 0
     private var activePoint = -1  // point frame currently open, -1 = none
     private var fancyStyle = 0    // decorative text style (TextStyles), 0 = plain
@@ -103,7 +103,7 @@ class HaseebullahIme : InputMethodService(), KeyboardView.Listener {
         view.topLabel = when {
             activePoint >= 0 -> "✦ پواینټ چالان دی — بندولو لپاره ✦ ووهه"
             fancyStyle > 0 -> "font: ${TextStyles.styles[fancyStyle].name} — لیکنه په همدې ډیزاین کېږي"
-            else -> "حسیب الله کیبورډ"
+            else -> "حسیب الله همدرد"
         }
         view.langLabel = Layouts.langShort[lang]
         view.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
