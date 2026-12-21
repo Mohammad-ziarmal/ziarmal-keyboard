@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
 
@@ -55,8 +56,10 @@ object BgPhoto {
                 BitmapFactory.decodeStream(it, null, opts)
             } ?: return false
             // Upright it the way the camera saved it.
+            // ExifInterface(InputStream) needs Android 7+; on Android 5/6
+            // keep the photo as-is (still works, may need re-pick if rotated).
             try {
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                if (Build.VERSION.SDK_INT >= 24) ctx.contentResolver.openInputStream(uri)?.use { input ->
                     val exif = ExifInterface(input)
                     val orient = exif.getAttributeInt(
                         ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
@@ -166,3 +169,4 @@ object BgPhoto {
         return small
     }
 }
+
