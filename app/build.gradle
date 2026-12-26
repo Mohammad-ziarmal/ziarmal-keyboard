@@ -10,10 +10,10 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.ziarmal.keyboard'
-        minSdk 24
+        minSdk 21
         targetSdk 34
-        versionCode 8
-        versionName '8.0.0'
+        versionCode 9
+        versionName '9.0.0'
     }
     signingConfigs {
         release {

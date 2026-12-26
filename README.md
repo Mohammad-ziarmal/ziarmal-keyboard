@@ -10,7 +10,7 @@
 - 🖼 خپل عکس شالید: له ګالري څخه خپل عکس د تورو شاته راوله، تیاره کول او نرمول (بلر) هم لري، عکس یوازي په موبایل کي پاته کېږي
 - عادي سپین ډیزاین او عادي فونټ — توري پاک او عادي ښکاري
 - شکلونه، حرکتونه، ایموجي، کلپ بورډ، د کلمو وړاندیزونه
-- 54 ډیزاینونه (themes) په څلورو برخو کي: New، Hot، Simple، رنګین — پاسټل ګرېډینټونه هم لري؛ 103 فونټونه (free-license Google Fonts)
+- 55 ډیزاینونه (themes) په څلورو برخو کي: New، Hot، Simple، رنګین — پاسټل ګرېډینټونه هم لري؛ 103 فونټونه (free-license Google Fonts)
 - انټرنیټ نه کاروي — لیکنه په موبایل کي پاته کېږي (no INTERNET permission)
 - ډاونلوډ: https://github.com/Mohammad-ziarmal/ziarmal-keyboard/releases/tag/latest
 
@@ -18,7 +18,7 @@ Pashto / Dari / English Android keyboard by Mohammad Ziarmal.
 Organised letter positions, 58 decorative text styles that transform the
 typed text itself, a scrollable font-category chips row above the keyboard
 (ښکلی / Romantic / ART / Typewriter / کلاسیک …) that switches the typed-text
-style in one tap, 54 themes in New/Hot/Simple/رنګین gallery categories
+style in one tap, 55 themes in New/Hot/Simple/رنګین gallery categories
 (including pastel gradients), Islamic phrases panel, plain white default theme and plain default font,
 own-photo keyboard background (gallery picker, dim/blur, fit, remove; photo stays on phone), point frames, shapes, harakat, 103 bundled
 free-license fonts, no internet permission, no data collection.

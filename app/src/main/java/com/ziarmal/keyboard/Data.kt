@@ -11,7 +11,9 @@ data class KbTheme(
     val keyBg: Int, val keyText: Int,
     val specialBg: Int, val specialText: Int,
     val accent: Int,
-    val category: String = "رنګین"   // New / Hot / Simple / رنګین (v7 gallery)
+    val category: String = "رنګین",   // New / Hot / Simple / رنګین (v7 gallery)
+    /** v9: procedural black-fur background + cream fluffy keys + gold. */
+    val furry: Boolean = false
 )
 
 object Themes {
@@ -70,7 +72,10 @@ object Themes {
         KbTheme("رینبو", c("#FBCFE8"), c("#A7F3D0"), c("#FFFFFF"), c("#312E81"), c("#E0E7FF"), c("#4338CA"), c("#6366F1"), "Hot"),
         KbTheme("ماښام پاسټل", c("#E0E7FF"), c("#F9A8D4"), c("#FFFFFF"), c("#3730A3"), c("#C7D2FE"), c("#4F46E5"), c("#818CF8"), "New"),
         KbTheme("شاتو پاسټل", c("#FEF3C7"), c("#FCA5A5"), c("#FFF7ED"), c("#7C2D12"), c("#FED7AA"), c("#EA580C"), c("#FB923C"), "New"),
-        KbTheme("یخ پاسټل", c("#ECFEFF"), c("#A5F3FC"), c("#FFFFFF"), c("#155E75"), c("#CFFAFE"), c("#0891B2"), c("#22D3EE"), "New")
+        KbTheme("یخ پاسټل", c("#ECFEFF"), c("#A5F3FC"), c("#FFFFFF"), c("#155E75"), c("#CFFAFE"), c("#0891B2"), c("#22D3EE"), "New"),
+        // v9 (Mohammad's screenshot 2026-12-26): own procedural design —
+        // black furry background, cream/beige fluffy rounded keys, gold accents.
+        KbTheme("تور وړین زرین", c("#1B1511"), c("#050403"), c("#F3E3C8"), c("#241A12"), c("#E7CFA8"), c("#3A2817"), c("#D4A017"), "New", furry = true)
     )
 
     val categories = listOf("ټول", "New", "Hot", "Simple", "رنګین")
@@ -226,6 +231,16 @@ object Prefs {
         if (!sp.getBoolean("plain_v5", false)) {
             sp.edit().putInt("theme", 0).putInt("font", 0)
                 .putInt("text_style", 0).putBoolean("plain_v5", true).apply()
+        }
+    }
+
+    /** v9: Mohammad asked for the black furry / cream / gold design, so
+     *  select it once on upgrade; later choices are never overridden. */
+    fun ensureFurryV9(ctx: Context) {
+        val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        if (!sp.getBoolean("furry_v9", false)) {
+            val idx = Themes.all.indexOfFirst { it.furry }.coerceAtLeast(0)
+            sp.edit().putInt("theme", idx).putBoolean("furry_v9", true).apply()
         }
     }
 

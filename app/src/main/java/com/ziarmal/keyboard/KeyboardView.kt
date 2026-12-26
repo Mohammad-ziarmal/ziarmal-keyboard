@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import kotlin.random.Random
 
 /** Premium custom-drawn keyboard v4.
  *  Fixes vs v1: keys are re-laid-out whenever rows change (shift/language/
@@ -77,6 +78,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var popupIndex = -1
     private var popupFor: Placed? = null
     private var repeatRunnable: Runnable? = null
+    /** v9: cached procedural black-fur background (furry theme only). */
+    private var furryBg: Bitmap? = null
     private var longPressRunnable: Runnable? = null
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
@@ -143,6 +146,106 @@ class KeyboardView(ctx: Context) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         dirty = true
+        furryBg = null
+    }
+
+    /** v9 «تور وړین زرین»: black fur made in our own code — thousands of
+     *  short dark strands + a few gold sparkles, cached as one bitmap so
+     *  typing stays fast. No other app's assets are used. */
+    private fun furryBackground(): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        furryBg?.let { if (it.width == width && it.height == height) return it }
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val fp = Paint(Paint.ANTI_ALIAS_FLAG)
+        fp.shader = LinearGradient(0f, 0f, 0f, height.toFloat(),
+            theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fp)
+        fp.shader = null
+        // velvet sheen: soft diagonal light bands over the black pile
+        for (band in 0..3) {
+            val bx = width * (0.08f + band * 0.27f)
+            fp.shader = LinearGradient(bx - width * 0.16f, 0f, bx + width * 0.16f, height.toFloat(),
+                intArrayOf(Color.argb(0, 120, 92, 64), Color.argb(34, 150, 116, 78), Color.argb(0, 120, 92, 64)),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fp)
+        }
+        fp.shader = null
+        fp.style = Paint.Style.STROKE
+        fp.strokeCap = Paint.Cap.ROUND
+        val rnd = Random(20261226)
+        val strandCols = intArrayOf(
+            Color.argb(90, 62, 48, 38), Color.argb(80, 38, 30, 24),
+            Color.argb(70, 88, 70, 52), Color.argb(60, 20, 16, 13),
+            Color.argb(55, 110, 88, 64))
+        val count = (width * height / 420).coerceIn(1800, 9000)
+        for (i in 0 until count) {
+            val x = rnd.nextFloat() * width
+            val y = rnd.nextFloat() * height
+            val len = dp(4f) + rnd.nextFloat() * dp(9f)
+            val dx = (rnd.nextFloat() - 0.5f) * dp(5f)
+            fp.color = strandCols[rnd.nextInt(strandCols.size)]
+            fp.strokeWidth = dp(0.8f) + rnd.nextFloat() * dp(1.1f)
+            c.drawLine(x, y, x + dx, y + len, fp)
+        }
+        // sparse gold sparkles, like the screenshot's gold accents
+        fp.style = Paint.Style.FILL
+        for (i in 0 until 46) {
+            val x = rnd.nextFloat() * width
+            val y = rnd.nextFloat() * height
+            val r = dp(1.1f) + rnd.nextFloat() * dp(1.8f)
+            fp.color = Color.argb(70 + rnd.nextInt(90), 212, 160, 23)
+            c.drawCircle(x, y, r, fp)
+        }
+        furryBg = bmp
+        return bmp
+    }
+
+    /** Cream fluffy key face: soft layered edge, warm gradient, gold rim
+     *  and tiny fur speckles. Used for keys/toolbar/chips in v9 theme. */
+    private fun drawFluffy(canvas: Canvas, r: RectF, radius: Float,
+                           top: Int, bottom: Int, goldRim: Boolean) {
+        // fuzzy halo: expanding translucent outlines
+        for (i in 3 downTo 1) {
+            paint.style = Paint.Style.FILL
+            paint.shader = null
+            paint.color = Color.argb(26 + i * 14, 243, 227, 200)
+            val e = dp(i * 1.1f)
+            canvas.drawRoundRect(RectF(r.left - e, r.top - e, r.right + e, r.bottom + e),
+                radius + e, radius + e, paint)
+        }
+        paint.color = Color.argb(120, 0, 0, 0)
+        canvas.drawRoundRect(RectF(r.left, r.top + dp(3f), r.right, r.bottom + dp(3f)),
+            radius, radius, paint)
+        paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, top, bottom,
+            Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r, radius, radius, paint)
+        paint.shader = null
+        // fur speckles inside the cream face (deterministic per rect)
+        val rnd = Random((r.left * 31 + r.top * 17).toInt())
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = dp(0.8f)
+        // top velvet sheen
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * 0.55f,
+            Color.argb(90, 255, 252, 240), Color.argb(0, 255, 252, 240), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r, radius, radius, paint)
+        paint.shader = null
+        repeat(42) {
+            val x = r.left + dp(4f) + rnd.nextFloat() * (r.width() - dp(8f)).coerceAtLeast(1f)
+            val y = r.top + dp(3f) + rnd.nextFloat() * (r.height() - dp(6f)).coerceAtLeast(1f)
+            paint.color = if (rnd.nextBoolean()) Color.argb(52, 150, 116, 78)
+                          else Color.argb(46, 255, 250, 235)
+            canvas.drawLine(x, y, x + (rnd.nextFloat() - 0.5f) * dp(3f), y + dp(3.5f), paint)
+        }
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(1.2f)
+        paint.color = if (goldRim) Color.argb(210, 212, 160, 23)
+                      else Color.argb(120, 190, 152, 96)
+        canvas.drawRoundRect(RectF(r.left + dp(0.7f), r.top + dp(0.7f),
+            r.right - dp(0.7f), r.bottom - dp(0.7f)), radius, radius, paint)
+        paint.style = Paint.Style.FILL
     }
 
     // Toolbar like the reference: 😀 emoji | 👕 theme | [پښتو/دري/Eng] | 📋 clipboard | ⚙ settings
@@ -184,14 +287,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (dirty) layoutKeys()
+        if (theme.furry) {
+            // v9 design replaces the photo background so the black fur shows
+            furryBackground()?.let { canvas.drawBitmap(it, 0f, 0f, paint) }
+        } else {
         paint.shader = LinearGradient(
             0f, 0f, 0f, height.toFloat(), theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP
         )
         paint.style = Paint.Style.FILL
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
+        }
         // ---- own photo background, behind the letters ----
-        bgBitmap?.let { bmp ->
+        (if (theme.furry) null else bgBitmap)?.let { bmp ->
             val bw = bmp.width.toFloat(); val bh = bmp.height.toFloat()
             val dst = when (bgFit) {
                 1 -> { // whole photo, centred
@@ -216,8 +324,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
         // ---- toolbar: 😀 👕 [language] 📋 ⚙ ----
         for (btn in toolButtons()) {
+            if (theme.furry) {
+                drawFluffy(canvas, btn.rect, dp(20f),
+                    lighten(theme.specialBg, 1.12f), darken(theme.specialBg, 0.92f), true)
+            } else {
             paint.color = translucent(theme.specialBg, 175)
             canvas.drawRoundRect(btn.rect, dp(12f), dp(12f), paint)
+            }
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.color = theme.specialText
             textPaint.textSize = dp(19f)
@@ -233,7 +346,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         canvas.drawRoundRect(pill, dp(18f), dp(18f), paint)
         paint.shader = null
         textPaint.typeface = typeface
-        textPaint.color = Color.WHITE
+        textPaint.color = if (theme.furry) Color.parseColor("#241A12") else Color.WHITE
         textPaint.textSize = dp(18f)
         textPaint.isFakeBoldText = true
         val pillTy = pill.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -258,10 +371,17 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     paint.shader = null
                     paint.color = translucent(theme.specialBg, 185)
                 }
-                canvas.drawRoundRect(rect, dp(17f), dp(17f), paint)
+                if (theme.furry && !selected) {
+                    paint.shader = null
+                    drawFluffy(canvas, rect, dp(17f),
+                        lighten(theme.specialBg, 1.12f), darken(theme.specialBg, 0.92f), false)
+                } else {
+                    canvas.drawRoundRect(rect, dp(17f), dp(17f), paint)
+                }
                 paint.shader = null
                 textPaint.typeface = Typeface.DEFAULT_BOLD
-                textPaint.color = if (selected) Color.WHITE else theme.specialText
+                textPaint.color = if (selected && theme.furry) Color.parseColor("#241A12")
+                    else if (selected) Color.WHITE else theme.specialText
                 textPaint.textSize = dp(14.5f)
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(
@@ -283,8 +403,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
             } else {
                 val rects = suggestionRects()
                 rects.forEachIndexed { i, rect ->
+                    if (theme.furry) {
+                        drawFluffy(canvas, rect, dp(18f),
+                            lighten(theme.keyBg, 1.08f), darken(theme.keyBg, 0.94f), false)
+                    } else {
                     paint.color = translucent(theme.keyBg, 165)
                     canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                    }
                     textPaint.typeface = typeface
                     textPaint.color = theme.keyText
                     textPaint.textSize = dp(17f)
@@ -295,22 +420,29 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
 
         // ---- keys ----
-        val radius = dp(cornerDp)
+        val radius = if (theme.furry) dp(maxOf(cornerDp, 22f)) else dp(cornerDp)
         val pressedSet = pressedIds.values.toSet()
         for (p in placed) {
             val isSpecial = p.key.type != KeyType.CHAR
             val isPressed = pressedSet.contains(p)
             val r = RectF(p.rect)
             if (isPressed) r.inset(dp(1.5f), dp(1.5f))
-            paint.color = Color.argb(70, 0, 0, 0)
-            canvas.drawRoundRect(
-                RectF(r.left, r.top + dp(2.5f), r.right, r.bottom + dp(2.5f)), radius, radius, paint
-            )
             val base = when {
                 p.key.type == KeyType.SHIFT && shiftState > 0 -> theme.accent
                 isSpecial -> theme.specialBg
                 else -> theme.keyBg
             }
+            if (theme.furry) {
+                drawFluffy(canvas, r, radius,
+                    lighten(base, if (isPressed) 0.92f else 1.10f),
+                    darken(base, if (isPressed) 1.02f else 0.90f),
+                    p.key.type == KeyType.SPACE || p.key.type == KeyType.ENTER ||
+                        (p.key.type == KeyType.SHIFT && shiftState > 0))
+            } else {
+            paint.color = Color.argb(70, 0, 0, 0)
+            canvas.drawRoundRect(
+                RectF(r.left, r.top + dp(2.5f), r.right, r.bottom + dp(2.5f)), radius, radius, paint
+            )
             val keyAlpha = if (bgBitmap != null && !isPressed) 158 else 255
             paint.shader = LinearGradient(
                 0f, r.top, 0f, r.bottom,
@@ -320,6 +452,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             )
             canvas.drawRoundRect(r, radius, radius, paint)
             paint.shader = null
+            }
             if (p.key.type == KeyType.SPACE) {
                 paint.color = theme.accent
                 val uw = r.width() * 0.35f
@@ -332,7 +465,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             // screenshot): long-press the key to type it.
             if (p.key.longPress.isNotEmpty()) {
                 textPaint.typeface = typeface
-                textPaint.color = theme.accent
+                textPaint.color = if (theme.furry) Color.parseColor("#9A6B00") else theme.accent
                 textPaint.textSize = dp(11f)
                 textPaint.textAlign = Paint.Align.LEFT
                 canvas.drawText(p.key.longPress[0], r.left + dp(6f), r.top + dp(15f), textPaint)
@@ -340,9 +473,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
             }
             textPaint.typeface = typeface
             textPaint.color =
-                if (p.key.type == KeyType.SHIFT && shiftState > 0) Color.WHITE
+                if (p.key.type == KeyType.SHIFT && shiftState > 0)
+                    (if (theme.furry) Color.parseColor("#241A12") else Color.WHITE)
                 else if (isSpecial) theme.specialText else theme.keyText
-            val label = if (p.key.type == KeyType.SHIFT && shiftState == 2) "⇪" else p.key.label
+            val label = when {
+                p.key.type == KeyType.SHIFT && shiftState == 2 -> "⇪"
+                theme.furry && p.key.type == KeyType.SPACE -> "✦ زیارمل کیبورډ ✦"
+                else -> p.key.label
+            }
             textPaint.textSize = when {
                 p.key.type == KeyType.POINT_DESIGN && label.length > 14 -> dp(13f)
                 p.key.type == KeyType.STYLE -> if (label.length > 22) dp(14f) else dp(16f)
@@ -388,7 +526,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             canvas.drawRoundRect(rect, dp(14f), dp(14f), paint)
             paint.shader = null
             textPaint.typeface = typeface
-            textPaint.color = Color.WHITE
+            textPaint.color = if (theme.furry) Color.parseColor("#241A12") else Color.WHITE
             textPaint.textSize = dp(32f)
             textPaint.isFakeBoldText = true
             val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -406,7 +544,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 paint.color = if (i == popupIndex) theme.accent else theme.keyBg
                 canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
                 textPaint.typeface = typeface
-                textPaint.color = if (i == popupIndex) Color.WHITE else theme.keyText
+                textPaint.color = if (i == popupIndex)
+                    (if (theme.furry) Color.parseColor("#241A12") else Color.WHITE)
+                    else theme.keyText
                 textPaint.textSize = dp(22f)
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(popup[i], rect.centerX(), ty, textPaint)
@@ -423,7 +563,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** With a photo background, key faces go translucent so the photo
      *  shows through behind the letters; text itself stays solid. */
     private fun translucent(color: Int, alpha: Int): Int =
-        if (bgBitmap == null) color
+        if (bgBitmap == null || theme.furry) color
         else Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
     private fun darken(color: Int, f: Float) = lighten(color, f)
 

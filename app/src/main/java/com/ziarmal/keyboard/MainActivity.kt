@@ -121,7 +121,14 @@ class MainActivity : Activity() {
                 val x = pad + col * (kw + gap); val y = pad + r * (kh + gap)
                 p.color = if (r == 2 && col in 2..5) t.accent
                           else if (col == 0 || col == cols - 1) t.specialBg else t.keyBg
-                canvas.drawRoundRect(RectF(x, y, x + kw, y + kh), dp(5).toFloat(), dp(5).toFloat(), p)
+                val rad = if (t.furry) kh / 2f else dp(5).toFloat()
+                canvas.drawRoundRect(RectF(x, y, x + kw, y + kh), rad, rad, p)
+                if (t.furry) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat()
+                    p.color = t.accent
+                    canvas.drawRoundRect(RectF(x, y, x + kw, y + kh), rad, rad, p)
+                    p.style = Paint.Style.FILL
+                }
             }
             p.color = t.accent
             p.textAlign = Paint.Align.CENTER
@@ -134,6 +141,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.ensurePlainV5(this)
+        Prefs.ensureFurryV9(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = gradient("#141E46", "#070B1E", 0)
@@ -559,15 +567,16 @@ class MainActivity : Activity() {
         // ---------- Themes gallery (v7 categories) ----------
         val themeCard = card("#3B1D6E", "#1D0B3D")
         themeCard.addView(title("ډیزاینونه (${Themes.all.size})", 21f, c("#DDD6FE")))
-        themeCard.addView(body("لومړی ډیزاین «سپین عادي» دی — توري پکي عادي او پاک ښکاري.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه. که عکس شالید چالان وي، ډیزاین د تڼیو رنګونه بدلوي."))
+        themeCard.addView(body("نوی ډیزاین «تور وړین زرین» لومړی دی — تور وړین شالید، کریمي نرمې تڼۍ او زرین رنګ.\nکوم بل ډیزاین چي دي خوښ سي، پرې ووهه. که عکس شالید چالان وي، ډیزاین د تڼیو رنګونه بدلوي."))
         root.addView(themeCard)
         val themeGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var themeCat = "ټول"
         fun renderThemes() {
             themeGrid.removeAllViews()
+            // newest design first so Mohammad finds it at once (v9 furry)
             val shown = Themes.all.withIndex().filter {
                 themeCat == "ټول" || it.value.category == themeCat
-            }
+            }.sortedByDescending { it.index }
             var rowLayout: LinearLayout? = null
             shown.forEachIndexed { pos, (index, t) ->
                 if (pos % 2 == 0) {

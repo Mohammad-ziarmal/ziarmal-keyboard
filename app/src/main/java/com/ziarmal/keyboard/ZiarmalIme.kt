@@ -59,6 +59,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreateInputView(): View {
         Prefs.ensurePlainV5(this)
+        Prefs.ensureFurryV9(this)
         lang = Prefs.lang(this)
         val view = KeyboardView(this)
         view.listener = this
@@ -71,6 +72,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         super.onStartInputView(info, restarting)
         // Re-read every setting so changes in the app apply at once.
         Prefs.ensurePlainV5(this)
+        Prefs.ensureFurryV9(this)
         lang = Prefs.lang(this)
         fancyStyle = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
         styleCounter = 0
