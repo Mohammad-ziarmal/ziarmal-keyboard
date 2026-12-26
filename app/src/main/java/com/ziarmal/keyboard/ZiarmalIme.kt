@@ -32,6 +32,10 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private var styleCounter = 0  // letter counter so harakat styles cycle live
     private var lastCommitLength = 0  // styled length of last key, for long-press replace
     private var clipboard: ClipboardManager? = null
+    private var translateDir = 0       // 0 EN->PS 🇦🇫, 1 PS->EN 🇺🇸
+    private var translateSource = ""   // typed text the preview translates
+    private var translateResult = ""
+    private var justInserted = ""      // avoid re-translating inserted text
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
@@ -61,6 +65,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         Prefs.ensurePlainV5(this)
         Prefs.ensureFurryV9(this)
         lang = Prefs.lang(this)
+        translateDir = if (lang == 2) 0 else 1
         val view = KeyboardView(this)
         view.listener = this
         kb = view
@@ -75,12 +80,14 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         Prefs.ensureFurryV9(this)
         lang = Prefs.lang(this)
         fancyStyle = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
+        translateDir = Prefs.int(this, "translate_dir", if (lang == 2) 0 else 1).coerceIn(0, 1)
         styleCounter = 0
         shiftState = 0
         mode = 0
         if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
         refresh()
         updateSuggestions()
+        updateTranslate()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -111,6 +118,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         view.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
         view.fontStyle = fancyStyle
         view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
+        view.translateEnabled = Prefs.bool(this, "translate_on", true)
+        view.translateDir = translateDir
         val numbers = Prefs.bool(this, "number_row_v4", false)
         view.rows = when (mode) {
             1 -> Layouts.symbols(symbolPage)
@@ -160,6 +169,54 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         view.suggestions = Dict.suggest(lang, TextStyles.strip(currentWord()), Prefs.learned(this))
     }
 
+    private fun updateTranslate() {
+        val view = kb ?: return
+        if (!Prefs.bool(this, "translate_on", true)) return
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(240, 0)?.toString() ?: ""
+        val source = before.substringAfterLast('\n').trim()
+        translateSource = source
+        if (source.isEmpty()) {
+            translateResult = ""; view.translateText = ""; view.translateApprox = false; return
+        }
+        if (source == justInserted) {
+            view.translateText = "✓ واچول سو"; view.translateApprox = false; return
+        }
+        val r = Translator.translate(source, translateDir)
+        translateResult = r.text
+        view.translateText = r.text
+        view.translateApprox = r.approx
+    }
+
+    override fun onTranslateTap() {
+        feedback()
+        val ic = currentInputConnection ?: return
+        updateTranslate()
+        if (translateResult.isEmpty() || translateSource.isEmpty() ||
+            translateSource == justInserted) return
+        // Replace the typed line with its translation (plain, unstyled).
+        val before = ic.getTextBeforeCursor(240, 0)?.toString() ?: return
+        val line = before.substringAfterLast('\n')
+        val lead = line.length - line.trimStart().length
+        ic.deleteSurroundingText(line.length - lead, 0)
+        ic.commitText(translateResult, 1)
+        justInserted = translateResult
+        styleCounter = 0
+        updateTranslate(); updateSuggestions()
+    }
+
+    override fun onTranslateSwap() {
+        feedback()
+        translateDir = 1 - translateDir
+        Prefs.setInt(this, "translate_dir", translateDir)
+        justInserted = ""
+        // Switch typing language to match the new source side.
+        lang = if (translateDir == 0) 2 else 0
+        Prefs.setLang(this, lang)
+        shiftState = 0; mode = 0
+        refresh(); updateTranslate(); updateSuggestions()
+    }
+
     override fun onSuggestion(word: String) {
         feedback()
         val ic = currentInputConnection ?: return
@@ -168,7 +225,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         ic.commitText(TextStyles.transform(fancyStyle, word, 0) + " ", 1)
         styleCounter = 0
         Prefs.learn(this, word)
+        justInserted = ""
         updateSuggestions()
+        updateTranslate()
     }
 
     override fun onReplaceLast(oldLength: Int, text: String) {
@@ -236,9 +295,16 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 mode = if (mode == 4) 0 else 4
                 refresh()
             }
+            "translate" -> {
+                Prefs.setBool(this, "translate_on", !Prefs.bool(this, "translate_on", true))
+                refresh()
+            }
             "lang" -> {
                 lang = (lang + 1) % 3
                 Prefs.setLang(this, lang)
+                translateDir = if (lang == 2) 0 else 1
+                Prefs.setInt(this, "translate_dir", translateDir)
+                justInserted = ""
                 shiftState = 0
                 mode = 0
                 refresh()
@@ -252,6 +318,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             }
         }
         updateSuggestions()
+        updateTranslate()
     }
 
     override fun onKey(key: Key, text: String) {
@@ -333,6 +400,9 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             KeyType.LANG -> {
                 lang = (lang + 1) % 3
                 Prefs.setLang(this, lang)
+                translateDir = if (lang == 2) 0 else 1
+                Prefs.setInt(this, "translate_dir", translateDir)
+                justInserted = ""
                 shiftState = 0
                 mode = 0
                 refresh()
@@ -402,12 +472,17 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             KeyType.LANG_SET -> {
                 lang = (text.toIntOrNull() ?: 0).coerceIn(0, 2)
                 Prefs.setLang(this, lang)
+                translateDir = if (lang == 2) 0 else 1
+                Prefs.setInt(this, "translate_dir", translateDir)
+                justInserted = ""
                 shiftState = 0
                 mode = 0
                 refresh()
             }
             KeyType.NONE -> { /* empty clipboard message */ }
         }
+        if (key.type != KeyType.NONE) justInserted = if (key.type == KeyType.CHAR || key.type == KeyType.SPACE || key.type == KeyType.BACKSPACE) "" else justInserted
         updateSuggestions()
+        updateTranslate()
     }
 }

@@ -181,7 +181,7 @@ class MainActivity : Activity() {
         // ---------- Enable steps ----------
         val steps = card("#0E3B2E", "#06231B")
         steps.addView(title("کیبورډ چالان کړه", 21f, c("#A7F3D0")))
-        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه.\n🕌 اسلامي کلمات: په کیبورډ کي 🕌 ووهه او کلمه وټاکه.\n✦ پواینټونه: په کیبورډ کي ✦ ووهه، یو ډیزاین وټاکه، لیکنه به په هغه ډیزاین کي سي؛ بندولو لپاره بیا ✦ ووهه."))
+        steps.addView(body("لومړی ګام: لاندي تڼۍ ووهه او «زیارمل کیبورډ» چالان کړه.\nدوهم ګام: بېرته راشه او کیبورډ وټاکه.\n🕌 اسلامي کلمات: په کیبورډ کي 🕌 ووهه او کلمه وټاکه.\n✦ پواینټونه: په کیبورډ کي ✦ ووهه، یو ډیزاین وټاکه، لیکنه به په هغه ډیزاین کي سي؛ بندولو لپاره بیا ✦ ووهه.\n🌐 ژباړه: English ولیکه، پښتو ژباړه به پورته په 🇦🇫 کرښه کي راسي؛ پر ژباړه ووهه، لیکنه به په ژباړه بدله سي. بیرغ ووهه، لوری بدلېږي 🇺🇸. دا ژباړه آفلاین ده، انټرنیټ نه غواړي؛ عامي کلمې او ورځنۍ جملې ژباړي، بشپړه اوږده ژباړه انټرنیټ غواړي."))
         steps.addView(bigButton("۱ ـ کیبورډ چالان کړه", "#059669", "#065F46") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
@@ -223,6 +223,17 @@ class MainActivity : Activity() {
         var previewStylePage = 0
         var previewStyleCounter = 0
         var previewLastLen = 0
+        var previewTranslateDir = if (previewLang == 2) 0 else 1
+        var previewJustInserted = ""
+        fun updatePreviewTranslate() {
+            preview.translateEnabled = Prefs.bool(this, "translate_on", true)
+            preview.translateDir = previewTranslateDir
+            val source = test.text.toString().substringAfterLast('\n').trim()
+            if (source.isEmpty()) { preview.translateText = ""; preview.translateApprox = false; return }
+            if (source == previewJustInserted) { preview.translateText = "✓ واچول سو"; preview.translateApprox = false; return }
+            val r = Translator.translate(source, previewTranslateDir)
+            preview.translateText = r.text; preview.translateApprox = r.approx
+        }
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
             preview.bgBitmap = BgPhoto.load(this, Prefs.int(this, "bg_blur", 0).coerceIn(0, 10))
@@ -241,6 +252,8 @@ class MainActivity : Activity() {
             preview.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
             preview.fontStyle = previewFancy
             preview.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
+            preview.translateEnabled = Prefs.bool(this, "translate_on", true)
+            preview.translateDir = previewTranslateDir
             val numbers = Prefs.bool(this, "number_row_v4", false)
             preview.rows = when (previewMode) {
                 1 -> Layouts.symbols(previewSymbolPage)
@@ -364,6 +377,36 @@ class MainActivity : Activity() {
                     if (Prefs.bool(this@MainActivity, "suggestions", true) && previewMode == 0)
                         Dict.suggest(previewLang, cur, Prefs.learned(this@MainActivity))
                     else emptyList()
+                if (key.type == KeyType.CHAR || key.type == KeyType.SPACE ||
+                    key.type == KeyType.BACKSPACE) previewJustInserted = ""
+                if (key.type == KeyType.LANG || key.type == KeyType.LANG_SET) {
+                    previewTranslateDir = if (previewLang == 2) 0 else 1
+                    previewJustInserted = ""
+                }
+                updatePreviewTranslate()
+            }
+            override fun onTranslateTap() {
+                val t = test.text.toString()
+                val line = t.substringAfterLast('\n')
+                val source = line.trim()
+                if (source.isEmpty() || source == previewJustInserted) return
+                val r = Translator.translate(source, previewTranslateDir)
+                if (r.text.isEmpty()) return
+                val lead = line.length - line.trimStart().length
+                val prefix = t.dropLast(line.length) + line.take(lead)
+                test.setText(prefix + r.text)
+                test.setSelection(test.text.length)
+                previewJustInserted = r.text
+                updatePreviewTranslate()
+            }
+            override fun onTranslateSwap() {
+                previewTranslateDir = 1 - previewTranslateDir
+                Prefs.setInt(this@MainActivity, "translate_dir", previewTranslateDir)
+                previewJustInserted = ""
+                previewLang = if (previewTranslateDir == 0) 2 else 0
+                Prefs.setLang(this@MainActivity, previewLang)
+                previewShift = 0; previewMode = 0
+                refreshPreview(); updatePreviewTranslate()
             }
             override fun onReplaceLast(oldLength: Int, text: String) {
                 val t = test.text.toString()
@@ -403,11 +446,18 @@ class MainActivity : Activity() {
                         previewMode = if (previewMode == 4) 0 else 4
                         refreshPreview()
                     }
+                    "translate" -> {
+                        Prefs.setBool(this@MainActivity, "translate_on",
+                            !Prefs.bool(this@MainActivity, "translate_on", true))
+                        refreshPreview(); updatePreviewTranslate()
+                    }
                     "lang" -> {
                         previewLang = (previewLang + 1) % 3
                         Prefs.setLang(this@MainActivity, previewLang)
+                        previewTranslateDir = if (previewLang == 2) 0 else 1
+                        previewJustInserted = ""
                         previewMode = 0
-                        refreshPreview()
+                        refreshPreview(); updatePreviewTranslate()
                     }
                     "settings" -> Toast.makeText(this@MainActivity, "همدلته یې، لاندي سیټینګونه دي", Toast.LENGTH_SHORT).show()
                 }
@@ -431,6 +481,7 @@ class MainActivity : Activity() {
             }
         }
         refreshPreview()
+        updatePreviewTranslate()
         root.addView(preview)
 
         // ---------- Settings toggles ----------
@@ -457,6 +508,7 @@ class MainActivity : Activity() {
         toggleRow("📋 کلپ بورډ تاریخچه", "clipboard", true)
         toggleRow("🔢 د شمېرو کرښه", "number_row_v4", false)
         toggleRow("🏷 د فونټ چپسونو کرښه", "font_chips", true)
+        toggleRow("🌐 آفلاین ژباړه 🇦🇫 ⇄ 🇺🇸", "translate_on", true)
         fun choiceRow(label: String, key: String, options: List<String>) {
             val btn = bigButton("", "#0369A1", "#0A3A5C") {}
             fun labelText() {

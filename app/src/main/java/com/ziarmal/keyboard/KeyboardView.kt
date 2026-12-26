@@ -27,6 +27,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun onTool(tool: String)
         fun onSuggestion(word: String)
         fun onFontChip(style: Int)
+        fun onTranslateTap()
+        fun onTranslateSwap()
     }
     var listener: Listener? = null
 
@@ -64,6 +66,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var fontStyle: Int = 0     // active TextStyles index, chip highlight
         set(value) { field = value; invalidate() }
+    /** v10: offline auto-translator strip (🌐 toolbar toggle). */
+    var translateEnabled: Boolean = true
+        set(value) { field = value; dirty = true; requestLayout(); invalidate() }
+    var translateText: String = ""
+        set(value) { field = value; invalidate() }
+    var translateDir: Int = 0  // 0 English->Pashto 🇦🇫, 1 Pashto->English 🇺🇸
+        set(value) { field = value; invalidate() }
+    var translateApprox: Boolean = false
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -84,9 +95,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private val toolbarH get() = dp(48f)
+    private val translateH get() = if (translateEnabled) dp(60f) else 0f
     private val chipH get() = if (fontChipsEnabled) dp(42f) else 0f
     private val stripH get() = if (suggestionsEnabled) dp(44f) else 0f
-    private val topH get() = toolbarH + chipH + stripH
+    private val chipTop get() = toolbarH + translateH
+    private val stripTop get() = chipTop + chipH
+    private val topH get() = stripTop + stripH
+    private fun translateFlagRect() = RectF(dp(6f), toolbarH + dp(6f), dp(92f), toolbarH + translateH - dp(6f))
+    private fun translateRect() = RectF(dp(98f), toolbarH + dp(6f), width - dp(6f), toolbarH + translateH - dp(6f))
     private var chipScroll = 0f
     private var chipPointer = -1
     private var chipDownX = 0f
@@ -101,7 +117,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         textPaint.textSize = dp(14.5f)
         val gap = dp(7f); val padX = dp(15f)
         var x = dp(7f) - chipScroll
-        val top = toolbarH + dp(4f); val bottom = toolbarH + chipH - dp(5f)
+        val top = chipTop + dp(4f); val bottom = chipTop + chipH - dp(5f)
         return TextStyles.chips.map { chip ->
             val w = textPaint.measureText(chip.label) + padX * 2
             val r = RectF(x, top, x + w, bottom)
@@ -178,7 +194,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             Color.argb(90, 62, 48, 38), Color.argb(80, 38, 30, 24),
             Color.argb(70, 88, 70, 52), Color.argb(60, 20, 16, 13),
             Color.argb(55, 110, 88, 64))
-        val count = (width * height / 420).coerceIn(1800, 9000)
+        val count = (width * height / 130).coerceIn(6000, 26000)
         for (i in 0 until count) {
             val x = rnd.nextFloat() * width
             val y = rnd.nextFloat() * height
@@ -188,14 +204,27 @@ class KeyboardView(ctx: Context) : View(ctx) {
             fp.strokeWidth = dp(0.8f) + rnd.nextFloat() * dp(1.1f)
             c.drawLine(x, y, x + dx, y + len, fp)
         }
-        // sparse gold sparkles, like the screenshot's gold accents
+        // gold stars + sparkles on the black velvet, like the screenshot
         fp.style = Paint.Style.FILL
-        for (i in 0 until 46) {
+        for (i in 0 until 90) {
             val x = rnd.nextFloat() * width
             val y = rnd.nextFloat() * height
-            val r = dp(1.1f) + rnd.nextFloat() * dp(1.8f)
-            fp.color = Color.argb(70 + rnd.nextInt(90), 212, 160, 23)
+            val r = dp(1.0f) + rnd.nextFloat() * dp(1.7f)
+            fp.color = Color.argb(80 + rnd.nextInt(110), 226, 178, 60)
             c.drawCircle(x, y, r, fp)
+        }
+        // four-point gold stars ✦ scattered in the pile
+        for (i in 0 until 42) {
+            val cx = rnd.nextFloat() * width
+            val cy = rnd.nextFloat() * height
+            val r = dp(4f) + rnd.nextFloat() * dp(7f)
+            val w = r * 0.22f
+            val path = android.graphics.Path()
+            path.moveTo(cx, cy - r); path.lineTo(cx + w, cy - w); path.lineTo(cx + r, cy)
+            path.lineTo(cx + w, cy + w); path.lineTo(cx, cy + r); path.lineTo(cx - w, cy + w)
+            path.lineTo(cx - r, cy); path.lineTo(cx - w, cy - w); path.close()
+            fp.color = Color.argb(110 + rnd.nextInt(110), 232, 190, 80)
+            c.drawPath(path, fp)
         }
         furryBg = bmp
         return bmp
@@ -205,17 +234,26 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  and tiny fur speckles. Used for keys/toolbar/chips in v9 theme. */
     private fun drawFluffy(canvas: Canvas, r: RectF, radius: Float,
                            top: Int, bottom: Int, goldRim: Boolean) {
-        // fuzzy halo: expanding translucent outlines
-        for (i in 3 downTo 1) {
+        // fuzzy halo: expanding translucent outlines (strong plush edge)
+        for (i in 5 downTo 1) {
             paint.style = Paint.Style.FILL
             paint.shader = null
-            paint.color = Color.argb(26 + i * 14, 243, 227, 200)
-            val e = dp(i * 1.1f)
+            paint.color = Color.argb(18 + i * 16, 246, 231, 204)
+            val e = dp(i * 1.25f)
             canvas.drawRoundRect(RectF(r.left - e, r.top - e, r.right + e, r.bottom + e),
                 radius + e, radius + e, paint)
         }
-        paint.color = Color.argb(120, 0, 0, 0)
-        canvas.drawRoundRect(RectF(r.left, r.top + dp(3f), r.right, r.bottom + dp(3f)),
+        if (goldRim) { // soft gold glow around space/enter/flag
+            for (i in 3 downTo 1) {
+                paint.style = Paint.Style.FILL; paint.shader = null
+                paint.color = Color.argb(16 + i * 12, 242, 201, 76)
+                val e = dp(i * 2.2f)
+                canvas.drawRoundRect(RectF(r.left - e, r.top - e, r.right + e, r.bottom + e),
+                    radius + e, radius + e, paint)
+            }
+        }
+        paint.color = Color.argb(165, 0, 0, 0)
+        canvas.drawRoundRect(RectF(r.left, r.top + dp(4f), r.right, r.bottom + dp(4f)),
             radius, radius, paint)
         paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, top, bottom,
             Shader.TileMode.CLAMP)
@@ -232,16 +270,29 @@ class KeyboardView(ctx: Context) : View(ctx) {
             Color.argb(90, 255, 252, 240), Color.argb(0, 255, 252, 240), Shader.TileMode.CLAMP)
         canvas.drawRoundRect(r, radius, radius, paint)
         paint.shader = null
-        repeat(42) {
+        repeat(150) {
             val x = r.left + dp(4f) + rnd.nextFloat() * (r.width() - dp(8f)).coerceAtLeast(1f)
             val y = r.top + dp(3f) + rnd.nextFloat() * (r.height() - dp(6f)).coerceAtLeast(1f)
-            paint.color = if (rnd.nextBoolean()) Color.argb(52, 150, 116, 78)
-                          else Color.argb(46, 255, 250, 235)
-            canvas.drawLine(x, y, x + (rnd.nextFloat() - 0.5f) * dp(3f), y + dp(3.5f), paint)
+            paint.color = when (rnd.nextInt(3)) {
+                0 -> Color.argb(88, 146, 110, 72)
+                1 -> Color.argb(80, 255, 252, 240)
+                else -> Color.argb(64, 196, 158, 104)
+            }
+            paint.strokeWidth = dp(0.9f) + rnd.nextFloat() * dp(0.9f)
+            canvas.drawLine(x, y, x + (rnd.nextFloat() - 0.5f) * dp(4.5f),
+                y + dp(4f) + rnd.nextFloat() * dp(4f), paint)
         }
+        // plush cushion shading: bright crown, soft dark base
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(0f, r.top, 0f, r.bottom,
+            intArrayOf(Color.argb(110, 255, 255, 248), Color.argb(0, 255, 255, 248),
+                Color.argb(0, 120, 84, 48), Color.argb(96, 120, 84, 48)),
+            floatArrayOf(0f, 0.38f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r, radius, radius, paint)
+        paint.shader = null
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1.2f)
-        paint.color = if (goldRim) Color.argb(210, 212, 160, 23)
+        paint.strokeWidth = dp(1.4f)
+        paint.color = if (goldRim) Color.argb(235, 212, 160, 23)
                       else Color.argb(120, 190, 152, 96)
         canvas.drawRoundRect(RectF(r.left + dp(0.7f), r.top + dp(0.7f),
             r.right - dp(0.7f), r.bottom - dp(0.7f)), radius, radius, paint)
@@ -251,8 +302,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     // Toolbar like the reference: 😀 emoji | 👕 theme | [پښتو/دري/Eng] | 📋 clipboard | ⚙ settings
     private data class ToolBtn(val id: String, val label: String, val rect: RectF)
     private fun toolButtons(): List<ToolBtn> {
-        val size = dp(40f); val gap = dp(6f); val y = dp(4f)
-        val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦", "islamic" to "🕌")
+        val size = dp(36f); val gap = dp(4f); val y = dp(6f)
+        val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦", "islamic" to "🕌", "translate" to "🌐")
         val right = listOf("clipboard" to "📋", "settings" to "⚙")
         val out = ArrayList<ToolBtn>()
         left.forEachIndexed { i, (id, label) ->
@@ -268,8 +319,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     /** Centre language pill; tapping it switches Pashto -> Dari -> English. */
     private fun langPillRect(): RectF {
-        val leftEnd = dp(6f) + 4 * (dp(40f) + dp(6f)) + dp(2f)
-        val rightStart = width - dp(6f) - 2 * (dp(40f) + dp(6f))
+        val leftEnd = dp(6f) + 5 * (dp(36f) + dp(4f)) + dp(2f)
+        val rightStart = width - dp(6f) - 2 * (dp(36f) + dp(4f))
         val w = (rightStart - leftEnd).coerceAtLeast(dp(56f))
         return RectF(leftEnd, dp(6f), leftEnd + w, dp(42f))
     }
@@ -278,7 +329,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (!suggestionsEnabled || suggestions.isEmpty()) return emptyList()
         val left = dp(6f); val right = width - dp(6f)
         val w = (right - left) / suggestions.size
-        val top = toolbarH + chipH + dp(3f); val bottom = toolbarH + chipH + stripH - dp(5f)
+        val top = stripTop + dp(3f); val bottom = stripTop + stripH - dp(5f)
         return suggestions.indices.map { i ->
             RectF(left + i * w + dp(3f), top, left + (i + 1) * w - dp(3f), bottom)
         }
@@ -353,11 +404,62 @@ class KeyboardView(ctx: Context) : View(ctx) {
         canvas.drawText(langLabel, pill.centerX(), pillTy, textPaint)
         textPaint.isFakeBoldText = false
 
+        // ---- v10 auto-translator strip: flag = direction, tap text = insert ----
+        if (translateEnabled) {
+            val fr = translateFlagRect(); val tr = translateRect()
+            if (theme.furry) {
+                drawFluffy(canvas, fr, dp(20f), lighten(theme.accent, 1.05f), darken(theme.accent, 0.9f), true)
+                drawFluffy(canvas, tr, dp(20f), lighten(theme.keyBg, 1.08f), darken(theme.keyBg, 0.94f), true)
+            } else {
+                paint.color = theme.accent
+                canvas.drawRoundRect(fr, dp(16f), dp(16f), paint)
+                paint.color = translucent(theme.keyBg, 200)
+                canvas.drawRoundRect(tr, dp(16f), dp(16f), paint)
+            }
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.color = if (theme.furry) Color.parseColor("#241A12") else Color.WHITE
+            textPaint.textSize = dp(17f)
+            val flag = if (translateDir == 0) "🇦🇫 ⇄" else "🇺🇸 ⇄"
+            canvas.drawText(flag, fr.centerX(),
+                fr.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+            val shown = when {
+                translateText.isEmpty() && translateDir == 0 -> "English ولیکه، پښتو ژباړه دلته راځي…"
+                translateText.isEmpty() -> "پښتو ولیکه، English ژباړه دلته راځي…"
+                translateApprox -> "≈ $translateText"
+                else -> translateText
+            }
+            textPaint.typeface = typeface
+            textPaint.color = theme.keyText
+            textPaint.textSize = dp(16.5f)
+            textPaint.textAlign = Paint.Align.LEFT
+            val ell = android.text.TextUtils.ellipsize(shown, textPaint,
+                (tr.width() - dp(58f)).coerceAtLeast(dp(40f)),
+                android.text.TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ell, tr.left + dp(13f),
+                tr.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            // gold digital send circle
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(0f, tr.top, 0f, tr.bottom,
+                Color.parseColor("#F2C94C"), Color.parseColor("#C99700"), Shader.TileMode.CLAMP)
+            canvas.drawCircle(tr.right - dp(24f), tr.centerY(), dp(17f), paint)
+            paint.shader = null
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.color = Color.parseColor("#241A12")
+            textPaint.textSize = dp(18f)
+            canvas.drawText("↵", tr.right - dp(24f),
+                tr.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+            // tiny organised label, top corner of the strip
+            textPaint.textSize = dp(9.5f)
+            textPaint.color = if (theme.furry) Color.parseColor("#9A6B00") else theme.accent
+            canvas.drawText("🌐 ژباړه • OFFLINE", tr.left + dp(52f), tr.top + dp(12f), textPaint)
+        }
+
         // ---- font category chips (v7): tap = typed text takes that style ----
         if (fontChipsEnabled) {
             val rects = chipRects()
             canvas.save()
-            canvas.clipRect(0f, toolbarH, width.toFloat(), toolbarH + chipH)
+            canvas.clipRect(0f, chipTop, width.toFloat(), chipTop + chipH)
             rects.forEachIndexed { i, rect ->
                 val chip = TextStyles.chips[i]
                 val selected = chip.style == fontStyle
@@ -398,7 +500,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 textPaint.color = theme.accent
                 textPaint.textSize = dp(15f)
                 textPaint.isFakeBoldText = true
-                canvas.drawText("✦ $topLabel ✦", width / 2f, toolbarH + chipH + dp(28f), textPaint)
+                canvas.drawText("✦ $topLabel ✦", width / 2f, stripTop + dp(28f), textPaint)
                 textPaint.isFakeBoldText = false
             } else {
                 val rects = suggestionRects()
@@ -600,7 +702,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun pressDown(pointerId: Int, x: Float, y: Float) {
         // toolbar / suggestions first
         if (y < topH) {
-            if (fontChipsEnabled && y >= toolbarH && y < toolbarH + chipH) {
+            if (translateEnabled && y >= toolbarH && y < toolbarH + translateH) {
+                if (translateFlagRect().contains(x, y)) listener?.onTranslateSwap()
+                else if (translateRect().contains(x, y)) listener?.onTranslateTap()
+                return
+            }
+            if (fontChipsEnabled && y >= chipTop && y < chipTop + chipH) {
                 chipPointer = pointerId
                 chipDownX = x; chipDownY = y; chipLastX = x; chipDragged = false
                 // Apply on touch-down (like the keys): a tap must never be
