@@ -45,19 +45,40 @@ object Translator {
     }
     val entryCount: Int get() = enToPs.size
 
+    /** Build both dictionaries once (call off the typing path). */
+    fun warmUp() { enToPs.size; psToEn.size }
+
+    /** 0 = typed English, 1 = typed Pashto/Arabic script. Direction is
+     *  detected from the typed text itself, so translation works even
+     *  if the flag and the typing language disagree (v10 bug report). */
+    fun detectDir(input: String): Int {
+        var latin = 0; var arabic = 0
+        for (ch in TextStyles.strip(input)) {
+            when {
+                ch in 'a'..'z' || ch in 'A'..'Z' -> latin++
+                ch.code in 0x0600..0x06FF -> arabic++
+            }
+        }
+        return if (arabic > latin) 1 else 0
+    }
+
+    private val psPunct = Regex("[.,!?؟،؛:«»\"'()\u0640\u200c\u064b-\u0652]+")
+    private val enPunct = Regex("[.,!?;:\"'()]+")
+    private val spaces = Regex("\\s+")
+
     private fun normalizePs(s: String): String = s.lowercase()
         .replace('ي', 'ی').replace('ې', 'ی').replace('ۍ', 'ی')
-        .replace('ك', 'ک').replace('ة', 'ه')
-        .replace(Regex("[.,!?؟،؛:«»\"'()]+"), " ")
-        .replace(Regex("\\s+"), " ").trim()
+        .replace('ك', 'ک').replace('ة', 'ه').replace('ؤ', 'و')
+        .replace(psPunct, " ")
+        .replace(spaces, " ").trim()
 
     private fun normalizeEn(s: String): String = s.lowercase()
         .replace("i'm", "i am").replace("don't", "do not")
         .replace("can't", "cannot").replace("won't", "will not")
         .replace("it's", "it is").replace("you're", "you are")
         .replace("let's", "let us").replace("thank's", "thanks")
-        .replace(Regex("[.,!?;:\"'()]+"), " ")
-        .replace(Regex("\\s+"), " ").trim()
+        .replace(enPunct, " ")
+        .replace(spaces, " ").trim()
 
     /** dir 0 = English->Pashto, 1 = Pashto->English. */
     fun translate(input: String, dir: Int): Result {
@@ -80,6 +101,7 @@ object Translator {
             if (matched != null) { out.add(matched); known++; i += len }
             else { out.add(words[i]); i++ }
         }
+        if (known == 0) return Result("", true, 0, out.size)
         val text = capitalize(out.joinToString(" "), dir)
         return Result(text, known < out.size || words.size > 1, known, out.size)
     }

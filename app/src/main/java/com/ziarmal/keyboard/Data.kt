@@ -75,7 +75,7 @@ object Themes {
         KbTheme("یخ پاسټل", c("#ECFEFF"), c("#A5F3FC"), c("#FFFFFF"), c("#155E75"), c("#CFFAFE"), c("#0891B2"), c("#22D3EE"), "New"),
         // v9 (Mohammad's screenshot 2026-12-26): own procedural design —
         // black furry background, cream/beige fluffy rounded keys, gold accents.
-        KbTheme("تور وړین زرین", c("#1B1511"), c("#050403"), c("#F3E3C8"), c("#241A12"), c("#E7CFA8"), c("#3A2817"), c("#D4A017"), "New", furry = true)
+        KbTheme("تور وړین زرین", c("#17110D"), c("#050403"), c("#F6E7CC"), c("#160E07"), c("#F6E7CC"), c("#160E07"), c("#C99700"), "New", furry = true)
     )
 
     val categories = listOf("ټول", "New", "Hot", "Simple", "رنګین")
@@ -241,6 +241,22 @@ object Prefs {
         if (!sp.getBoolean("furry_v9", false)) {
             val idx = Themes.all.indexOfFirst { it.furry }.coerceAtLeast(0)
             sp.edit().putInt("theme", idx).putBoolean("furry_v9", true).apply()
+        }
+    }
+
+    /** v11 (Mohammad: slow, colour keeps changing, offline translation
+     *  not working): lock the velvet design on once, translator on,
+     *  clear bold letter font, plain text style. Later choices in
+     *  settings are never overridden again. */
+    fun ensureVelvetV11(ctx: Context) {
+        val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        if (!sp.getBoolean("velvet_v11", false)) {
+            val idx = Themes.all.indexOfFirst { it.furry }.coerceAtLeast(0)
+            val bold = Fonts.all.indexOfFirst { it.file == "noto_sans_arabic_700.ttf" }
+                .coerceAtLeast(0)
+            sp.edit().putInt("theme", idx).putInt("font", bold)
+                .putInt("text_style", 0).putBoolean("translate_on", true)
+                .putBoolean("velvet_v11", true).apply()
         }
     }
 

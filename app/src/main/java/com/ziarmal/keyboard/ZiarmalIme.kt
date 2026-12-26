@@ -36,6 +36,23 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     private var translateSource = ""   // typed text the preview translates
     private var translateResult = ""
     private var justInserted = ""      // avoid re-translating inserted text
+    // v11 SPEED caches: no service lookups / pref reads on the typing path
+    private var audioMgr: AudioManager? = null
+    private var vibrator: Vibrator? = null
+    private var soundOn = true
+    private var vibrateOn = true
+    private var suggestionsOn = true
+    private var translateOn = true
+    private var lastThemeIdx = -1
+    private var lastFontIdx = -1
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val pendingUpdate = Runnable { updateSuggestions(); updateTranslate() }
+    /** Typing commits instantly; suggestions/translation refresh 90ms
+     *  after the last key so fast typing never waits for them. */
+    private fun scheduleUpdate() {
+        uiHandler.removeCallbacks(pendingUpdate)
+        uiHandler.postDelayed(pendingUpdate, 90)
+    }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (Prefs.bool(this, "clipboard", true)) readClip()?.let { Prefs.saveClip(this, it) }
@@ -45,9 +62,14 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         super.onCreate()
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
+        audioMgr = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        // Build the offline dictionary off the typing path.
+        Thread { Translator.warmUp() }.start()
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(pendingUpdate)
         clipboard?.removePrimaryClipChangedListener(clipListener)
         super.onDestroy()
     }
@@ -64,6 +86,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     override fun onCreateInputView(): View {
         Prefs.ensurePlainV5(this)
         Prefs.ensureFurryV9(this)
+        Prefs.ensureVelvetV11(this)
         lang = Prefs.lang(this)
         translateDir = if (lang == 2) 0 else 1
         val view = KeyboardView(this)
@@ -78,8 +101,13 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         // Re-read every setting so changes in the app apply at once.
         Prefs.ensurePlainV5(this)
         Prefs.ensureFurryV9(this)
+        Prefs.ensureVelvetV11(this)
         lang = Prefs.lang(this)
         fancyStyle = Prefs.int(this, "text_style", 0).coerceIn(0, TextStyles.count - 1)
+        soundOn = Prefs.bool(this, "sound", true)
+        vibrateOn = Prefs.bool(this, "vibrate", true)
+        suggestionsOn = Prefs.bool(this, "suggestions", true)
+        translateOn = Prefs.bool(this, "translate_on", true)
         translateDir = Prefs.int(this, "translate_dir", if (lang == 2) 0 else 1).coerceIn(0, 1)
         styleCounter = 0
         shiftState = 0
@@ -97,11 +125,22 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     private fun refresh() {
         val view = kb ?: return
-        view.theme = Themes.all[Prefs.theme(this)]
-        view.bgBitmap = BgPhoto.load(this, Prefs.int(this, "bg_blur", 0).coerceIn(0, 10))
+        val themeIdx = Prefs.theme(this)
+        if (themeIdx != lastThemeIdx) {
+            lastThemeIdx = themeIdx
+            view.theme = Themes.all[themeIdx]
+            // Velvet design has its own black background; never load or
+            // draw the photo behind it (colour lock + speed).
+            view.bgBitmap = if (view.theme.furry) null
+                else BgPhoto.load(this, Prefs.int(this, "bg_blur", 0).coerceIn(0, 10))
+        }
         view.bgDim = Prefs.int(this, "bg_dim", 45).coerceIn(0, 80)
         view.bgFit = Prefs.int(this, "bg_fit", 0).coerceIn(0, 2)
-        view.typeface = Fonts.load(this, Prefs.font(this))
+        val fontIdx = Prefs.font(this)
+        if (fontIdx != lastFontIdx) {
+            lastFontIdx = fontIdx
+            view.typeface = Fonts.load(this, fontIdx)
+        }
         view.keyHeightDp = when (Prefs.int(this, "key_height", 1)) {
             0 -> 50f; 2 -> 64f; else -> 56f
         }
@@ -117,8 +156,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         view.langLabel = Layouts.langShort[lang]
         view.fontChipsEnabled = Prefs.bool(this, "font_chips", true)
         view.fontStyle = fancyStyle
-        view.suggestionsEnabled = Prefs.bool(this, "suggestions", true)
-        view.translateEnabled = Prefs.bool(this, "translate_on", true)
+        view.suggestionsEnabled = suggestionsOn
+        view.translateEnabled = translateOn
         view.translateDir = translateDir
         val numbers = Prefs.bool(this, "number_row_v4", false)
         view.rows = when (mode) {
@@ -136,19 +175,16 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun feedback() {
-        if (Prefs.bool(this, "sound", true)) {
-            try {
-                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.35f)
-            } catch (e: Exception) { /* ignore */ }
+        if (soundOn) {
+            try { audioMgr?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.35f) }
+            catch (e: Exception) { /* ignore */ }
         }
-        if (Prefs.bool(this, "vibrate", true)) {
+        if (vibrateOn) {
             try {
-                val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 if (Build.VERSION.SDK_INT >= 26) {
-                    vib?.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE))
+                    vibrator?.vibrate(VibrationEffect.createOneShot(10, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
-                    @Suppress("DEPRECATION") vib?.vibrate(12)
+                    @Suppress("DEPRECATION") vibrator?.vibrate(10)
                 }
             } catch (e: Exception) { /* ignore */ }
         }
@@ -162,7 +198,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     private fun updateSuggestions() {
         val view = kb ?: return
-        if (!Prefs.bool(this, "suggestions", true) || mode != 0) {
+        if (!suggestionsOn || mode != 0) {
             view.suggestions = emptyList()
             return
         }
@@ -171,7 +207,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
 
     private fun updateTranslate() {
         val view = kb ?: return
-        if (!Prefs.bool(this, "translate_on", true)) return
+        if (!translateOn) return
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(240, 0)?.toString() ?: ""
         val source = before.substringAfterLast('\n').trim()
@@ -182,9 +218,18 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
         if (source == justInserted) {
             view.translateText = "✓ واچول سو"; view.translateApprox = false; return
         }
-        val r = Translator.translate(source, translateDir)
+        // v11: direction follows the typed script itself, so offline
+        // translation works whichever language he is typing in.
+        val dir = Translator.detectDir(source)
+        if (dir != translateDir) {
+            translateDir = dir
+            Prefs.setInt(this, "translate_dir", dir)
+            view.translateDir = dir
+        }
+        val r = Translator.translate(source, dir)
         translateResult = r.text
-        view.translateText = r.text
+        view.translateText = if (r.known == 0)
+            "دا کلمه په آفلاین قاموس کي نسته — بله جمله وازمایه" else r.text
         view.translateApprox = r.approx
     }
 
@@ -263,9 +308,13 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             "theme" -> {
-                val next = (Prefs.theme(this) + 1) % Themes.all.size
-                Prefs.setTheme(this, next)
-                refresh()
+                // v11 colour lock: 👕 no longer cycles the whole keyboard
+                // to another colour. It opens settings, where the gallery
+                // is; the velvet design stays until he chooses there.
+                try {
+                    startActivity(Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) { /* ignore */ }
             }
             "font" -> {
                 // Font = text style picker: typed text takes the design.
@@ -296,7 +345,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 refresh()
             }
             "translate" -> {
-                Prefs.setBool(this, "translate_on", !Prefs.bool(this, "translate_on", true))
+                translateOn = !translateOn
+                Prefs.setBool(this, "translate_on", translateOn)
                 refresh()
             }
             "lang" -> {
@@ -317,8 +367,7 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
                 } catch (e: Exception) { /* ignore */ }
             }
         }
-        updateSuggestions()
-        updateTranslate()
+        scheduleUpdate()
     }
 
     override fun onKey(key: Key, text: String) {
@@ -422,7 +471,8 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             }
             KeyType.WORDS -> {
                 // «کلمات» key: turn word suggestions on/off.
-                Prefs.setBool(this, "suggestions", !Prefs.bool(this, "suggestions", true))
+                suggestionsOn = !suggestionsOn
+                Prefs.setBool(this, "suggestions", suggestionsOn)
                 refresh()
             }
             KeyType.POINTS -> { mode = 4; refresh() }
@@ -482,7 +532,6 @@ class ZiarmalIme : InputMethodService(), KeyboardView.Listener {
             KeyType.NONE -> { /* empty clipboard message */ }
         }
         if (key.type != KeyType.NONE) justInserted = if (key.type == KeyType.CHAR || key.type == KeyType.SPACE || key.type == KeyType.BACKSPACE) "" else justInserted
-        updateSuggestions()
-        updateTranslate()
+        scheduleUpdate()
     }
 }

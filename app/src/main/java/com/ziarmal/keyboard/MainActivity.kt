@@ -142,6 +142,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.ensurePlainV5(this)
         Prefs.ensureFurryV9(this)
+        Prefs.ensureVelvetV11(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = gradient("#141E46", "#070B1E", 0)
@@ -231,8 +232,12 @@ class MainActivity : Activity() {
             val source = test.text.toString().substringAfterLast('\n').trim()
             if (source.isEmpty()) { preview.translateText = ""; preview.translateApprox = false; return }
             if (source == previewJustInserted) { preview.translateText = "✓ واچول سو"; preview.translateApprox = false; return }
+            previewTranslateDir = Translator.detectDir(source)
+            preview.translateDir = previewTranslateDir
             val r = Translator.translate(source, previewTranslateDir)
-            preview.translateText = r.text; preview.translateApprox = r.approx
+            preview.translateText = if (r.known == 0)
+                "دا کلمه په آفلاین قاموس کي نسته — بله جمله وازمایه" else r.text
+            preview.translateApprox = r.approx
         }
         fun refreshPreview() {
             preview.theme = Themes.all[Prefs.theme(this)]
@@ -421,10 +426,7 @@ class MainActivity : Activity() {
             override fun onTool(tool: String) {
                 when (tool) {
                     "clipboard" -> { previewMode = if (previewMode == 3) 0 else 3; refreshPreview() }
-                    "theme" -> {
-                        Prefs.setTheme(this@MainActivity, (Prefs.theme(this@MainActivity) + 1) % Themes.all.size)
-                        refreshPreview()
-                    }
+                    "theme" -> Toast.makeText(this@MainActivity, "بخملي ډیزاین ثابت دی — بدلون په لاندي ګالري کي دی", Toast.LENGTH_SHORT).show()
                     "font" -> {
                         previewPanelTab = 3
                         previewMode = if (previewMode == 4) 0 else 4

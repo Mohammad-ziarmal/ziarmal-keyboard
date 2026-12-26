@@ -47,7 +47,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var suggestionsEnabled: Boolean = true
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var suggestions: List<String> = emptyList()
-        set(value) { field = value; invalidate() }
+        set(value) { if (field == value) return; field = value
+            invalidate(0, stripTop.toInt(), width, (stripTop + stripH).toInt()) }
     var keyHeightDp: Float = 56f
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var cornerDp: Float = 12f
@@ -65,16 +66,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var fontChipsEnabled: Boolean = true
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var fontStyle: Int = 0     // active TextStyles index, chip highlight
-        set(value) { field = value; invalidate() }
+        set(value) { field = value
+            invalidate(0, chipTop.toInt(), width, (chipTop + chipH).toInt()) }
     /** v10: offline auto-translator strip (🌐 toolbar toggle). */
     var translateEnabled: Boolean = true
         set(value) { field = value; dirty = true; requestLayout(); invalidate() }
     var translateText: String = ""
-        set(value) { field = value; invalidate() }
+        set(value) { if (field == value) return; field = value; invalidateTranslate() }
     var translateDir: Int = 0  // 0 English->Pashto 🇦🇫, 1 Pashto->English 🇺🇸
-        set(value) { field = value; invalidate() }
+        set(value) { if (field == value) return; field = value; invalidateTranslate() }
     var translateApprox: Boolean = false
-        set(value) { field = value; invalidate() }
+        set(value) { if (field == value) return; field = value; invalidateTranslate() }
+    private fun invalidateTranslate() =
+        invalidate(0, toolbarH.toInt(), width, (toolbarH + translateH).toInt())
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -91,6 +95,17 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var repeatRunnable: Runnable? = null
     /** v9: cached procedural black-fur background (furry theme only). */
     private var furryBg: Bitmap? = null
+    private val ellPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var chipWidths: List<Float>? = null
+    private var toolCache: Pair<Int, List<ToolBtn>>? = null
+    companion object {
+        // v11 SPEED: velvet faces + background are rendered ONCE and
+        // reused across every redraw and every new keyboard view.
+        // Typing only blits bitmaps; no speckles are redrawn per press.
+        private val faceCache = HashMap<String, Bitmap>()
+        private var bgCache: Bitmap? = null
+        private var bgCacheKey = ""
+    }
     private var longPressRunnable: Runnable? = null
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
@@ -113,13 +128,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** Chip rects in view coordinates, shifted by the scroll offset. */
     private fun chipRects(): List<RectF> {
         if (!fontChipsEnabled) return emptyList()
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = dp(14.5f)
-        val gap = dp(7f); val padX = dp(15f)
+        val widths = chipWidths ?: run {
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.textSize = dp(14.5f)
+            TextStyles.chips.map { textPaint.measureText(it.label) + dp(30f) }
+                .also { chipWidths = it }
+        }
+        val gap = dp(7f)
         var x = dp(7f) - chipScroll
         val top = chipTop + dp(4f); val bottom = chipTop + chipH - dp(5f)
-        return TextStyles.chips.map { chip ->
-            val w = textPaint.measureText(chip.label) + padX * 2
+        return widths.map { w ->
             val r = RectF(x, top, x + w, bottom)
             x += w + gap
             r
@@ -170,6 +188,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  typing stays fast. No other app's assets are used. */
     private fun furryBackground(): Bitmap? {
         if (width <= 0 || height <= 0) return null
+        val key = "$width x $height ${theme.bgTop} ${theme.bgBottom}"
+        bgCache?.let { if (bgCacheKey == key) return it }
         furryBg?.let { if (it.width == width && it.height == height) return it }
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -226,13 +246,36 @@ class KeyboardView(ctx: Context) : View(ctx) {
             fp.color = Color.argb(110 + rnd.nextInt(110), 232, 190, 80)
             c.drawPath(path, fp)
         }
-        furryBg = bmp
+        furryBg = bmp; bgCache = bmp; bgCacheKey = key
         return bmp
     }
 
     /** Cream fluffy key face: soft layered edge, warm gradient, gold rim
      *  and tiny fur speckles. Used for keys/toolbar/chips in v9 theme. */
+    /** v11: cached velvet face — generated once per size/colour, then
+     *  blitted. This is the main speed fix: v10 redrew 150 speckles,
+     *  5 halo layers and 3 gradients for EVERY key on EVERY press. */
     private fun drawFluffy(canvas: Canvas, r: RectF, radius: Float,
+                           top: Int, bottom: Int, goldRim: Boolean) {
+        val w = r.width().toInt().coerceAtLeast(1)
+        val h = r.height().toInt().coerceAtLeast(1)
+        val key = "$w,$h,${radius.toInt()},$top,$bottom,$goldRim"
+        var bmp = faceCache[key]
+        if (bmp == null) {
+            if (faceCache.size > 80) faceCache.clear()
+            val pad = dp(11f).toInt()
+            bmp = Bitmap.createBitmap(w + pad * 2, h + pad * 2, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.translate(pad.toFloat(), pad.toFloat())
+            drawFluffyRaw(c, RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, top, bottom, goldRim)
+            faceCache[key] = bmp
+        }
+        val pad = dp(11f)
+        paint.shader = null; paint.alpha = 255; paint.style = Paint.Style.FILL
+        canvas.drawBitmap(bmp, r.left - pad, r.top - pad, paint)
+    }
+
+    private fun drawFluffyRaw(canvas: Canvas, r: RectF, radius: Float,
                            top: Int, bottom: Int, goldRim: Boolean) {
         // fuzzy halo: expanding translucent outlines (strong plush edge)
         for (i in 5 downTo 1) {
@@ -302,6 +345,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     // Toolbar like the reference: 😀 emoji | 👕 theme | [پښتو/دري/Eng] | 📋 clipboard | ⚙ settings
     private data class ToolBtn(val id: String, val label: String, val rect: RectF)
     private fun toolButtons(): List<ToolBtn> {
+        toolCache?.let { if (it.first == width) return it.second }
         val size = dp(36f); val gap = dp(4f); val y = dp(6f)
         val left = listOf("emoji" to "😀", "theme" to "👕", "points" to "✦", "islamic" to "🕌", "translate" to "🌐")
         val right = listOf("clipboard" to "📋", "settings" to "⚙")
@@ -314,6 +358,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val x = width - dp(6f) - (right.size - i) * size - (right.size - i - 1) * gap
             out.add(ToolBtn(id, label, RectF(x, y, x + size, y + size)))
         }
+        toolCache = width to out
         return out
     }
 
@@ -388,17 +433,23 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val ty = btn.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(btn.label, btn.rect.centerX(), ty, textPaint)
         }
-        // centre language pill
+        // centre language pill — same cream velvet as every key (v11:
+        // one colour everywhere, it never turns another colour)
         val pill = langPillRect()
-        paint.shader = LinearGradient(
-            0f, pill.top, 0f, pill.bottom,
-            lighten(theme.accent, 1.1f), darken(theme.accent, 0.85f), Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(pill, dp(18f), dp(18f), paint)
-        paint.shader = null
+        if (theme.furry) {
+            drawFluffy(canvas, pill, dp(20f),
+                lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), true)
+        } else {
+            paint.shader = LinearGradient(
+                0f, pill.top, 0f, pill.bottom,
+                lighten(theme.accent, 1.1f), darken(theme.accent, 0.85f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(pill, dp(18f), dp(18f), paint)
+            paint.shader = null
+        }
         textPaint.typeface = typeface
-        textPaint.color = if (theme.furry) Color.parseColor("#241A12") else Color.WHITE
-        textPaint.textSize = dp(18f)
+        textPaint.color = if (theme.furry) Color.parseColor("#160E07") else Color.WHITE
+        textPaint.textSize = dp(19f)
         textPaint.isFakeBoldText = true
         val pillTy = pill.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(langLabel, pill.centerX(), pillTy, textPaint)
@@ -408,7 +459,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (translateEnabled) {
             val fr = translateFlagRect(); val tr = translateRect()
             if (theme.furry) {
-                drawFluffy(canvas, fr, dp(20f), lighten(theme.accent, 1.05f), darken(theme.accent, 0.9f), true)
+                drawFluffy(canvas, fr, dp(20f), lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), true)
                 drawFluffy(canvas, tr, dp(20f), lighten(theme.keyBg, 1.08f), darken(theme.keyBg, 0.94f), true)
             } else {
                 paint.color = theme.accent
@@ -432,18 +483,25 @@ class KeyboardView(ctx: Context) : View(ctx) {
             textPaint.color = theme.keyText
             textPaint.textSize = dp(16.5f)
             textPaint.textAlign = Paint.Align.LEFT
-            val ell = android.text.TextUtils.ellipsize(shown, android.text.TextPaint(textPaint),
+            ellPaint.set(textPaint)
+            val ell = android.text.TextUtils.ellipsize(shown, ellPaint,
                 (tr.width() - dp(58f)).coerceAtLeast(dp(40f)),
                 android.text.TextUtils.TruncateAt.END).toString()
             canvas.drawText(ell, tr.left + dp(13f),
                 tr.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
             textPaint.textAlign = Paint.Align.CENTER
-            // gold digital send circle
-            paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(0f, tr.top, 0f, tr.bottom,
-                Color.parseColor("#F2C94C"), Color.parseColor("#C99700"), Shader.TileMode.CLAMP)
-            canvas.drawCircle(tr.right - dp(24f), tr.centerY(), dp(17f), paint)
-            paint.shader = null
+            // send circle: same cream velvet, gold rim only
+            if (theme.furry) {
+                drawFluffy(canvas, RectF(tr.right - dp(41f), tr.centerY() - dp(17f),
+                    tr.right - dp(7f), tr.centerY() + dp(17f)), dp(17f),
+                    lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), true)
+            } else {
+                paint.style = Paint.Style.FILL
+                paint.shader = LinearGradient(0f, tr.top, 0f, tr.bottom,
+                    Color.parseColor("#F2C94C"), Color.parseColor("#C99700"), Shader.TileMode.CLAMP)
+                canvas.drawCircle(tr.right - dp(24f), tr.centerY(), dp(17f), paint)
+                paint.shader = null
+            }
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.color = Color.parseColor("#241A12")
             textPaint.textSize = dp(18f)
@@ -451,8 +509,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 tr.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
             // tiny organised label, top corner of the strip
             textPaint.textSize = dp(9.5f)
-            textPaint.color = if (theme.furry) Color.parseColor("#9A6B00") else theme.accent
-            canvas.drawText("🌐 ژباړه • OFFLINE", tr.left + dp(52f), tr.top + dp(12f), textPaint)
+            textPaint.color = if (theme.furry) Color.parseColor("#6B4A12") else theme.accent
+            canvas.drawText("🌐 ژباړه • OFFLINE ✓", tr.left + dp(56f), tr.top + dp(12f), textPaint)
         }
 
         // ---- font category chips (v7): tap = typed text takes that style ----
@@ -473,16 +531,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     paint.shader = null
                     paint.color = translucent(theme.specialBg, 185)
                 }
-                if (theme.furry && !selected) {
+                if (theme.furry) {
                     paint.shader = null
                     drawFluffy(canvas, rect, dp(17f),
-                        lighten(theme.specialBg, 1.12f), darken(theme.specialBg, 0.92f), false)
+                        lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), selected)
                 } else {
                     canvas.drawRoundRect(rect, dp(17f), dp(17f), paint)
                 }
                 paint.shader = null
                 textPaint.typeface = Typeface.DEFAULT_BOLD
-                textPaint.color = if (selected && theme.furry) Color.parseColor("#241A12")
+                textPaint.color = if (theme.furry) Color.parseColor("#160E07")
                     else if (selected) Color.WHITE else theme.specialText
                 textPaint.textSize = dp(14.5f)
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -497,7 +555,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (suggestionsEnabled) {
             if (suggestions.isEmpty()) {
                 textPaint.typeface = typeface
-                textPaint.color = theme.accent
+                textPaint.color = if (theme.furry) Color.parseColor("#F6E7CC") else theme.accent
                 textPaint.textSize = dp(15f)
                 textPaint.isFakeBoldText = true
                 canvas.drawText("✦ $topLabel ✦", width / 2f, stripTop + dp(28f), textPaint)
@@ -529,15 +587,17 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val isPressed = pressedSet.contains(p)
             val r = RectF(p.rect)
             if (isPressed) r.inset(dp(1.5f), dp(1.5f))
-            val base = when {
-                p.key.type == KeyType.SHIFT && shiftState > 0 -> theme.accent
-                isSpecial -> theme.specialBg
-                else -> theme.keyBg
-            }
+            val base = if (theme.furry) theme.keyBg
+                else when {
+                    p.key.type == KeyType.SHIFT && shiftState > 0 -> theme.accent
+                    isSpecial -> theme.specialBg
+                    else -> theme.keyBg
+                }
             if (theme.furry) {
+                // v11 colour lock: pressed = same cream velvet, only the
+                // key sits 1dp lower. Colour never changes.
                 drawFluffy(canvas, r, radius,
-                    lighten(base, if (isPressed) 0.92f else 1.10f),
-                    darken(base, if (isPressed) 1.02f else 0.90f),
+                    lighten(base, 1.10f), darken(base, 0.90f),
                     p.key.type == KeyType.SPACE || p.key.type == KeyType.ENTER ||
                         (p.key.type == KeyType.SHIFT && shiftState > 0))
             } else {
@@ -555,7 +615,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             canvas.drawRoundRect(r, radius, radius, paint)
             paint.shader = null
             }
-            if (p.key.type == KeyType.SPACE) {
+            if (p.key.type == KeyType.SPACE && !theme.furry) {
                 paint.color = theme.accent
                 val uw = r.width() * 0.35f
                 canvas.drawRoundRect(
@@ -567,17 +627,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
             // screenshot): long-press the key to type it.
             if (p.key.longPress.isNotEmpty()) {
                 textPaint.typeface = typeface
-                textPaint.color = if (theme.furry) Color.parseColor("#9A6B00") else theme.accent
-                textPaint.textSize = dp(11f)
+                textPaint.color = if (theme.furry) Color.parseColor("#6B4A12") else theme.accent
+                textPaint.textSize = dp(12.5f)
+                textPaint.isFakeBoldText = true
                 textPaint.textAlign = Paint.Align.LEFT
-                canvas.drawText(p.key.longPress[0], r.left + dp(6f), r.top + dp(15f), textPaint)
+                canvas.drawText(p.key.longPress[0], r.left + dp(6f), r.top + dp(16f), textPaint)
+                textPaint.isFakeBoldText = false
                 textPaint.textAlign = Paint.Align.CENTER
             }
             textPaint.typeface = typeface
-            textPaint.color =
-                if (p.key.type == KeyType.SHIFT && shiftState > 0)
-                    (if (theme.furry) Color.parseColor("#241A12") else Color.WHITE)
+            textPaint.color = if (theme.furry) Color.parseColor("#160E07")
+                else if (p.key.type == KeyType.SHIFT && shiftState > 0) Color.WHITE
                 else if (isSpecial) theme.specialText else theme.keyText
+            textPaint.isFakeBoldText = theme.furry
             val label = when {
                 p.key.type == KeyType.SHIFT && shiftState == 2 -> "⇪"
                 theme.furry && p.key.type == KeyType.SPACE -> "✦ زیارمل کیبورډ ✦"
@@ -592,10 +654,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     else -> dp(15.5f)
                 }
                 p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE -> dp(15f)
-                p.key.type == KeyType.SPACE -> dp(14f)
-                label.length > 2 -> dp(16f)
+                p.key.type == KeyType.SPACE -> dp(15.5f)
+                label.length > 2 -> dp(17f)
                 label.codePointCount(0, label.length) == 1 && label[0].code > 0xFFFF -> dp(24f)
-                else -> dp(21f)
+                else -> dp(24f)
             }
             if (p.key.type == KeyType.CLIP || p.key.type == KeyType.NONE) {
                 textPaint.textAlign = Paint.Align.LEFT
@@ -607,6 +669,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 canvas.drawText(label, r.centerX(), ty, textPaint)
             }
         }
+
+        textPaint.isFakeBoldText = false
 
         // ---- press preview bubble ----
         val lastPressed = pressedIds.values.lastOrNull()
@@ -622,13 +686,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
             canvas.drawRoundRect(
                 RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(14f), dp(14f), paint
             )
-            paint.shader = LinearGradient(
-                0f, rect.top, 0f, rect.bottom, theme.accent, darken(theme.accent, 0.8f), Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(rect, dp(14f), dp(14f), paint)
-            paint.shader = null
+            if (theme.furry) {
+                drawFluffy(canvas, rect, dp(18f),
+                    lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), true)
+            } else {
+                paint.shader = LinearGradient(
+                    0f, rect.top, 0f, rect.bottom, theme.accent, darken(theme.accent, 0.8f), Shader.TileMode.CLAMP
+                )
+                canvas.drawRoundRect(rect, dp(14f), dp(14f), paint)
+                paint.shader = null
+            }
             textPaint.typeface = typeface
-            textPaint.color = if (theme.furry) Color.parseColor("#241A12") else Color.WHITE
+            textPaint.color = if (theme.furry) Color.parseColor("#160E07") else Color.WHITE
             textPaint.textSize = dp(32f)
             textPaint.isFakeBoldText = true
             val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -643,12 +712,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 canvas.drawRoundRect(
                     RectF(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f)), dp(12f), dp(12f), paint
                 )
-                paint.color = if (i == popupIndex) theme.accent else theme.keyBg
-                canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                if (theme.furry) {
+                    drawFluffy(canvas, rect, dp(16f),
+                        lighten(theme.keyBg, 1.10f), darken(theme.keyBg, 0.90f), i == popupIndex)
+                } else {
+                    paint.color = if (i == popupIndex) theme.accent else theme.keyBg
+                    canvas.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                }
                 textPaint.typeface = typeface
-                textPaint.color = if (i == popupIndex)
-                    (if (theme.furry) Color.parseColor("#241A12") else Color.WHITE)
-                    else theme.keyText
+                textPaint.color = if (theme.furry) Color.parseColor("#160E07")
+                    else if (i == popupIndex) Color.WHITE else theme.keyText
                 textPaint.textSize = dp(22f)
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(popup[i], rect.centerX(), ty, textPaint)
@@ -757,7 +830,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
             longPressRunnable = r
             handler.postDelayed(r, 350)
         }
-        invalidate()
+        invalidateKey(p)
+    }
+
+    /** Redraw only the pressed key + its bubble, never the whole board. */
+    private fun invalidateKey(p: Placed) {
+        val e = dp(14f).toInt()
+        invalidate((p.rect.left.toInt() - e).coerceAtLeast(0),
+            (p.rect.top.toInt() - dp(72f).toInt()).coerceAtLeast(0),
+            (p.rect.right.toInt() + e).coerceAtMost(width),
+            (p.rect.bottom.toInt() + e).coerceAtMost(height))
     }
 
     private fun chipUp(x: Float, y: Float) {
@@ -776,7 +858,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             popup = emptyList(); popupRects = emptyList(); popupIndex = -1; popupFor = null
         }
         if (pressedIds.isEmpty()) cancelTimers()
-        invalidate()
+        if (p != null) invalidateKey(p) else invalidate()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
