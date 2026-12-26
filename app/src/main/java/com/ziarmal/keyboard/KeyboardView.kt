@@ -432,7 +432,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             textPaint.color = theme.keyText
             textPaint.textSize = dp(16.5f)
             textPaint.textAlign = Paint.Align.LEFT
-            val ell = android.text.TextUtils.ellipsize(shown, textPaint,
+            val ell = android.text.TextUtils.ellipsize(shown, android.text.TextPaint(textPaint),
                 (tr.width() - dp(58f)).coerceAtLeast(dp(40f)),
                 android.text.TextUtils.TruncateAt.END).toString()
             canvas.drawText(ell, tr.left + dp(13f),
